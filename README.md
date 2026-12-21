@@ -1,11 +1,15 @@
 # Snipar
 
 **Design baseline v0.2 — 2026-12-21**  
-Product: **Snipar** · Repository: `thanks-cohn/snapik` · Status: proposal, not implemented
+Product: **Snipar** · Repository: `thanks-cohn/snapik` · Status: design + Codex implementation work order; application not implemented by this documentation commit
 
 Snipar is a local-first image capture, collection, composition, editing and export workspace, initially distributed as a Chrome Manifest V3 extension. Its full-page workspace can receive images without forcing the user to switch tabs; its independent editing core is designed to serve future UI, CLI and integration adapters.
 
 **Capture. Create. Convert.**
+
+## Implementation handoff — attempted-one-shot
+
+Start with [CODEX_REQUEST.md](CODEX_REQUEST.md). This branch was created from main at `6c34ef6038825f86690900e5bff25e93038b1c03`. The current assignment is to implement the extension itself with an agent-testable, reusable resource/destination/application API and centralized premium gating; actual $4.99 Stripe integration is a later authorized phase. See [integration API](docs/implementation/INTEGRATION_API.md), [Stripe readiness](docs/implementation/STRIPE_READINESS.md), [acceptance matrix](docs/implementation/ACCEPTANCE_MATRIX.md), [premium value matrix](docs/implementation/PREMIUM_MATRIX.md) and [continuation protocol](docs/implementation/CONTINUATION.md). No fixed architectural resource counts; workspace is the initial destination adapter, not a limit on future integrations.
 
 ## Product commitments
 
