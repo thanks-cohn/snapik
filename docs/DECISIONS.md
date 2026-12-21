@@ -16,6 +16,8 @@ Status terms: proposed (review needed), accepted (owner/engineering sign-off), s
 | ADR-010 | Declarative commands and recipes, no arbitrary code/remote RPC | A generic JS scripting console is flexible but unsafe under extension policy | Proposed; strict schemas and dry-run tests |
 | ADR-011 | Native companion and broader browsers deferred, ports already independent | Native-first broad capture but more installation/publishing overhead | Proposed; prove Chrome restrictions, revisit only with evidence |
 | ADR-012 | Release QA on installed packages plus reproducible evidence | Mocks alone miss Chrome/OS/service worker failures | Required quality discipline |
+| ADR-013 | $4.99 USD one-time purchase through ReDown-style Stripe Checkout and activation/recovery; product-specific identity | New purchase architecture adds unnecessary rework; shared credentials/entitlements risk cross-product access | Owner-approved product direction; qualify actual integration before launch |
+| ADR-014 | Agent-first executable application interface, deterministic simulation, model-based journeys, fault injection and trace replay | Retrofitted UI automation cannot cover all meaningful state/fault transitions, and mock-only tests miss real platform behavior | Owner-required; HARNESS.md, headless M1 before UI feature growth |
 
 ## Decisions needing owner approval
 
@@ -23,7 +25,7 @@ Status terms: proposed (review needed), accepted (owner/engineering sign-off), s
 2. Repository is public. Whether executable source should be private/proprietary or publicly licensed; this proposal does not establish a source license or permission to redistribute. Decide before committing product code or third-party assets; no secrets in repository.
 3. Initial UI visual language, exact bundled font set and accessibility review.
 4. Launch platforms/minimum Chrome version: qualify Windows/Linux and macOS only where actually tested. Scope of default keyboard shortcuts and hold opt-in.
-5. Premium functionality launch order, one-time price, purchase/restoration mechanism, license terms, refund policy, covered updates and any recurring service separation; not finalized.
+5. Premium functionality launch order; $4.99 USD one-time and ReDown-style Stripe purchase/restoration are approved. Exact Stripe product configuration, entitlement policy, refund policy, covered updates, tax handling and any recurring service separation remain to be qualified/approved.
 6. Exact resource and history budgets, supported file/codec matrix, performance reference machine and qualified deterministic renderer versions.
 7. Whether future public user-facing CLI/native companion and automatic direct Google Fonts download is warranted; foundation supports adapters but feature commitments require a review.
 

@@ -2,6 +2,10 @@
 
 Quality is release gating, not aspirational polish. Record exact test environment, build digest, toolchain versions, fixture digest and result. Proposed targets below must be qualified; do not claim performance or support before evidence.
 
+## Agent-accessible verification is mandatory
+
+[HARNESS.md](HARNESS.md) is the normative proposed test architecture. Every in-scope customer action maps to a catalog entry, scenario, tested outcomes and reproducible evidence. The same application handlers execute in pure headless, simulated integration, real browser and installed-package contexts; do not conflate these proof levels. Required gates include discovery/coverage drift, model-based generative journeys, deterministic fault-schedule replay, long-duration stress, GUI-to-command parity and checkout simulation plus Stripe test-mode end-to-end qualification. Continuous seeded runs are configurable; finite test results never prove every possible journey. No release may claim a blocked, skipped or mock-only mandatory live check passed.
+
 ## Test layers
 
 | Component | Required verification |
@@ -41,4 +45,4 @@ On each change: format/lint/typecheck, forbidden dependency boundaries, schema d
 
 ## Release acceptance
 
-All F1–F9 pass; no open critical/high security or data-loss bugs; no undocumented failure modes, hidden permissions, dead controls or unsupported claims. All listed platform support demonstrated. Verify free entitlement, offline path, redaction, backups and recovery without payment, network or existing cache. Record results and known issues in release evidence. If an unsupported capability is not ready, remove its public claim and either delay release (required free scope) or explicitly defer optional enhancements. Owner approves any accepted deviation; no self-certification based on passing mocks alone.
+All F1–F9 pass; harness discovery, state inspection, deterministic replay, scenario/fault evidence and required real-browser parity are green; no open critical/high security or data-loss bugs; no undocumented failure modes, hidden permissions, dead controls or unsupported claims. All listed platform support demonstrated. Verify free entitlement, offline path, redaction, backups and recovery without payment, network or existing cache. Record results and known issues in release evidence. If an unsupported capability is not ready, remove its public claim and either delay release (required free scope) or explicitly defer optional enhancements. Owner approves any accepted deviation; no self-certification based on passing mocks alone.

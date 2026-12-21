@@ -29,7 +29,9 @@ packages/persistence/ repository ports and IDB adapter; migrations, package impo
 packages/render/      deterministic reference rendering interface, preview adapter, fonts
 packages/codecs/      pinned encoder/decoder adapters and capabilities
 packages/testing/     fixtures, generators, harness, conformance helpers
-tools/                developer commands, schema generation, reproducible build
+packages/simulation/ deterministic clock, scheduler, fault/effect adapters, reference model
+packages/diagnostics/ safe state inspection, semantic graph, structured trace and evidence
+tools/                headless agent CLI, scenario runner, schema generation, reproducible build
 tests/                integration, E2E, golden images, fault injection, accessibility
 docs/                 normative contracts, ADRs, architecture, user/developer guides
 ```
@@ -58,8 +60,10 @@ Reference pipeline: sniff/validate → decode with explicit orientation once →
 
 ## Programmatic access
 
+The agent-accessible application is a foundational architecture deliverable. Model capture, intake, settings, edits, export, recovery and commerce as typed commands, explicit effects and observable state transitions. Use injected clock, IDs, scheduling, storage, sources, payment and environment adapters, enabling deterministic synthetic sessions and recorded failure replay against the very same application services used by the GUI. Test harness packages and simulators are development-only; no unrestricted privileged remote endpoints or production test switches. [HARNESS.md](HARNESS.md) defines discovery, scenario, fault injection, conformance, coverage and evidence requirements.
+
 Core and application SDK have a typed in-process command API, schema-validated JSON envelopes, executable conformance tests and structured operation manifests. Same handler for GUI and future CLI (no clicking UI to automate). Free supports one-document command execution and a versioned project/recipe data format. Advanced premium multi-document recipes are a policy layer. V1 developer harness exercises operations headlessly; user-facing local command import/dry-run supports documented safe commands only, explicit approval of file operations. No remote RPC, localhost listener, eval, browser debugger, externally_connectable or arbitrary scripts. Future native messaging or CLI requires explicit install/consent, schema compatibility and separate threat model; not necessary for Chrome launch.
 
 ## Operational principles
 
-Default offline; no server dependency for acquisition except user-requested source image, optional approved licensing endpoint. Typed errors with actionability and sanitized diagnostics. Dependency/toolchain pinning, SBOM, license notices and unpacked package audit. Product flags describe actual capabilities; don't ship placeholder menu actions, hidden behavior or remote feature code. Reuse ReDown/Chutey brand or commerce infrastructure only after owner approval and independent review; no dependency on those products for Snipar operation.
+Default offline; no server dependency for acquisition except user-requested source image, optional approved licensing endpoint. Typed errors with actionability and sanitized diagnostics. Dependency/toolchain pinning, SBOM, license notices and unpacked package audit. Product flags describe actual capabilities; don't ship placeholder menu actions, hidden behavior or remote feature code. The owner selected ReDown-style Stripe Checkout and entitlement recovery at $4.99 USD one-time. Reuse the verified commerce pattern through a separate Snipar adapter/configuration; never expose shared private implementation or credentials, accept cross-product receipts or make free operation depend on another product. See [COMMERCE.md](COMMERCE.md).

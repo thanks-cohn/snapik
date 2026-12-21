@@ -31,8 +31,12 @@ Redaction blocks are distinct from visual shapes or blur. Use fully opaque fill;
 - Images/assets/fonts/projects/inbox/history: IndexedDB, local only.
 - Small preferences and receipt: chrome.storage.local, no chrome.storage.sync by default.
 - Diagnostics: bounded local ring, sanitized codes/stages/durations, no user content/urls/default telemetry. User explicitly previews and exports support report.
-- Remote image fetch: user-directed source retrieval, host policy above. Optional font gallery: future consent; local upload works without network. License purchase/restore: future minimal endpoint, user sees required fields and policy; never send image or font data.
+- Remote image fetch: user-directed source retrieval, host policy above. Optional font gallery: future consent; local upload works without network. License purchase/restore: owner-approved $4.99 USD Stripe flow through Snipar-specific product and entitlement identity; minimal verified endpoint, user sees required fields and policy; never send image or font data. No live secrets or ReDown-private implementation in this repository.
 - Data controls: inspect storage per category, delete selected items, backup/restore/export, reset with explicit impact + confirmation, warn about uninstall/profile deletion. Incognito disabled by default until separate storage/visibility handling is verified. Never sell or disclose user data.
+
+## Test isolation
+
+Harness reads only explicitly selected synthetic session state by default. Fault injection, test issuers, virtual clocks, generated histories and inspection controls must be injected at development/test composition roots and absent from the production extension package. No arbitrary local network listener, test bypass for production licensing, real card charges, real customer/OS profile, or actual capture without consent. Test-only receipts must never validate under production issuer/product configuration. Run Stripe end-to-end in isolated test mode with separate keys and identifiers; redact payment artifacts. Test real Chrome in fresh disposable profiles. Distinguish injected errors from observations. See [HARNESS.md](HARNESS.md) and [COMMERCE.md](COMMERCE.md).
 
 ## Permissions and release review
 

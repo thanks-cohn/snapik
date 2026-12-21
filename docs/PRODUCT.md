@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. Do not turn Snipar into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
+Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. The free workflow remains independent of payment services; premium is a one-time $4.99 USD Stripe purchase for additive capabilities only. Do not turn Snipar into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
 
 ## Required free scope (F1–F9)
 
@@ -52,6 +52,10 @@ User selects output size, aspect-fit mode (contain/cover/stretch), background (t
 ## Settings
 
 Behavior (intake mode/default slot/collision policy/hold duration), shortcuts (report actual assigned keys and open Chrome shortcut settings), capture choices, font library, appearance and accessibility, export defaults, data/storage/backup/delete, diagnostics, privacy, license/entitlement state. Validate settings, show defaults and reset impact before confirmation. No ad or unrelated settings. Future expansion of slots and additions to tools MUST follow the contract/migration policy; never hardcode two items in storage or core. 
+
+## Programmatic product parity
+
+Every customer action (including settings, capture selection/cancellation, intake conflict, layer operations, fonts, export, backup/recovery and premium purchase/restore) must be represented by a typed command, a permission/effect request, or an explicitly classified UI-only view action. All meaningful product behavior is discoverable and testable through the isolated application harness. GUI and harness use the same application handlers and validation; cross-client equivalence is tested. See [HARNESS.md](HARNESS.md).
 
 ## Non-goals
 
