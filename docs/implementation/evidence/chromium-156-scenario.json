@@ -1,0 +1,126 @@
+{
+  "fixtureDigest": "eca1a220c04c99faacbb90b8f721e88705d5f130136bbdf82b3d7f69ca3a6e3c",
+  "stateDigest": "7a8b7c43f83a0b427eaa88d2e79a3889a598c7d96cb870c82f16b2545524dd7c",
+  "pngDigest": "cb419cd1acf9bbe068d33e8cb09844e62761e4a75c76864f26380731c9e544d9",
+  "trace": [
+    {
+      "id": "c1",
+      "type": "resource.import",
+      "revision": 1,
+      "outcome": "ok"
+    },
+    {
+      "id": "c1",
+      "type": "resource.import",
+      "revision": null,
+      "outcome": "IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "id": "c2",
+      "type": "resource.deliver",
+      "revision": 2,
+      "outcome": "ok"
+    },
+    {
+      "id": "c3",
+      "type": "resource.deliver",
+      "revision": 3,
+      "outcome": "ok"
+    },
+    {
+      "id": "c4",
+      "type": "resource.deliver",
+      "revision": null,
+      "outcome": "INVALID_DESTINATION"
+    },
+    {
+      "id": "c5",
+      "type": "canvas.set",
+      "revision": null,
+      "outcome": "REVISION_CONFLICT"
+    },
+    {
+      "id": "c6",
+      "type": "canvas.set",
+      "revision": 4,
+      "outcome": "ok"
+    },
+    {
+      "id": "c7",
+      "type": "layer.put",
+      "revision": 5,
+      "outcome": "ok"
+    },
+    {
+      "id": "c8",
+      "type": "layer.put",
+      "revision": 6,
+      "outcome": "ok"
+    },
+    {
+      "id": "c9",
+      "type": "export.render",
+      "revision": 6,
+      "outcome": "ok"
+    },
+    {
+      "id": "c10",
+      "type": "redaction.put",
+      "revision": 7,
+      "outcome": "ok"
+    },
+    {
+      "id": "c11",
+      "type": "export.render",
+      "revision": null,
+      "outcome": "REDACTION_METADATA_UNSAFE"
+    },
+    {
+      "id": "c12",
+      "type": "export.render",
+      "revision": null,
+      "outcome": "REDACTION_REQUIRES_PNG"
+    },
+    {
+      "id": "c13",
+      "type": "export.render",
+      "revision": null,
+      "outcome": "CANCELLED"
+    },
+    {
+      "id": "c14",
+      "type": "export.render",
+      "revision": 7,
+      "outcome": "ok"
+    },
+    {
+      "id": "c15",
+      "type": "history.undo",
+      "revision": null,
+      "outcome": "EFFECT_FAILED"
+    },
+    {
+      "id": "c15",
+      "type": "history.undo",
+      "revision": 8,
+      "outcome": "ok"
+    },
+    {
+      "id": "c16",
+      "type": "history.redo",
+      "revision": 9,
+      "outcome": "ok"
+    }
+  ],
+  "checkedMaskPixels": 16,
+  "coverage": [
+    "canvas.set",
+    "export.render",
+    "history.redo",
+    "history.undo",
+    "layer.put",
+    "redaction.put",
+    "resource.deliver",
+    "resource.import"
+  ]
+}

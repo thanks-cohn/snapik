@@ -40,3 +40,7 @@ Start with [CODEX_REQUEST.md](CODEX_REQUEST.md). This branch was created from ma
 ## Governance
 
 Proposed decisions must be validated by technical spikes and recorded before implementation. Requirements and contracts are normative when accepted; examples are illustrative until schemas and conformance tests exist. Any breaking schema or command change requires an explicit migration, tests and release notes. Do not publish secret keys or customer data. No license to reuse product code is granted by this proposal; licensing and repository visibility require owner review before source implementation or distribution.
+
+## Working implementation on attempted-one-shot
+
+This branch includes a local MV3 workspace, a versioned command SDK, a browser-based agent harness and an image-quality engine. See the [user guide](docs/implementation/USER_GUIDE.md), [developer workflow](docs/implementation/DEVELOPER_GUIDE.md), [API reference](docs/implementation/API.md) and [implementation status](IMPLEMENTATION_STATUS.md) for verified coverage and remaining work. The design documents above describe the broader product target.

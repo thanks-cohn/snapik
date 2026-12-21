@@ -1,0 +1,17 @@
+{
+  "browser": "156.0.8078.79",
+  "source": "Locally installed XFCE desktop wallpaper, xfce-blue.jpg",
+  "dimensions": [2880, 1800],
+  "sourceBytes": 197011,
+  "sourceEncoding": "progressive DCT",
+  "sourceChannelDepth": 8,
+  "sourceProfileSignaling": "unspecified",
+  "importMs": 141,
+  "inspectMs": 18,
+  "analyzeMs": 459,
+  "exportsAtQuality1IncludingDecodeAndCompare": [
+    {"mime": "image/png", "encoding": "lossless DEFLATE", "ms": 631, "bytes": 2170915, "changedPixels": 0},
+    {"mime": "image/jpeg", "encoding": "baseline DCT", "ms": 617, "bytes": 574412, "changedPixels": 103492},
+    {"mime": "image/webp", "encoding": "VP8L lossless", "ms": 1587, "bytes": 891276, "changedPixels": 0}
+  ]
+}

@@ -1,0 +1,43 @@
+# Snipar in-process API v1
+
+Build with `npm run build`. The SDK under `dist/sdk` is for trusted local adapters. Import `Application`, provide a `Storage` and `Media` adapter, register destination descriptors and optionally attach a `QualityPort`. Import the example browser adapters from the SDK or use the source interfaces under `src`. The SDK is not an HTTP service. A future authorized transport must scope resource reads, commands, project access and destination handles. Nothing exposes an extension messaging bridge.
+
+```ts
+const app = new Application(
+  new IndexedStore(), browserMedia, workspaceDestinations(['slot-a', 'slot-b']),
+  undefined, browserQuality
+);
+const state = await app.inspect();
+const response = await app.dispatch({
+  apiVersion: 1, commandId: 'resize-1', expectedRevision: state.revision,
+  type: 'canvas.set', payload: {size: {width: 2400, height: 1600}, background: null}
+});
+```
+
+`discover()` lists versioned commands, capability IDs, formats and destinations. `inspect()` returns the project, revision, resource metadata, inbox, fonts and history counts. It omits source bytes. `events(after, limit)` returns committed operation IDs and revisions. `backup()` and `resource.original` are explicit trusted calls that expose source bytes. JSON Schema files for command, resource, project and archive are generated into `dist/sdk`. Runtime refinements additionally validate relationships, resource digests, safe IDs and budgets.
+
+Mutations compare the expected aggregate revision and store the normalized command fingerprint and receipt atomically with state. Repeating the same mutation returns the original receipt. Reusing its ID for a different command yields `IDEMPOTENCY_CONFLICT`. An outdated revision yields `REVISION_CONFLICT`. A failed mutation leaves state and receipts unchanged. Read effects use a checked snapshot and do not commit receipts. A delivery adapter is a trusted transaction callback. Its intent separates resource, destination, placement and presentation preference. The current workspace tab supplies presentation. External delivery needs an outbox before callbacks can perform nontransactional side effects.
+
+The current project uses one IndexedDB aggregate and an archive v1 containing the current composition and original resources. Restore validates all included bytes and references. Unknown structural versions are rejected. Inbox placements, history and quality profiles are workspace-local. There is no migration from an earlier shipping schema. Compatibility changes must preserve old schemas or supply and test explicit migrations.
+
+## Quality operations
+
+| Operation | Inputs and measured result | Capability |
+| --- | --- | --- |
+| `image.inspect` | Imported image ID. Decoded dimensions, megapixels and encoded byte count plus inspected container method, channel depth, orientation, transparency signaling and known metadata markers. | Free |
+| `image.analyze` | Imported image ID. Spatial gradient, high-frequency residual and excess horizontal energy at 8-pixel boundaries over opaque neighborhoods. These estimates cannot separate texture, sharpening, noise and encoder artifacts reliably. | Free |
+| `image.compare` | Source ID and second resource ID or explicit export settings. Requires identical dimensions and compares matching pixels. Returns changed pixel count and normalized mean absolute error. | Free |
+| `image.compare` with `fidelity: true` | Adds PSNR and an 8×8 pooled RGBA SSIM variant. Identical images report `psnr: null` with `identical: true` to represent positive infinity in JSON. | Fidelity metrics |
+| `export.render` | Dimensions, format, quality, fit, matte, resampling, color and metadata policy. Encoded bytes and digest. Optional `compareSourceId` measures the exact returned file. | Free |
+| `export.estimate` | Same render parameters. Measures a real trial encode and returns actual bytes, container inspection, digest and profile. | Free |
+| `export.optimize` | Explicit format and quality candidates, dimensions, minimum metric, optional byte budget, and smallest or highest-fidelity objective. Returns best submitted candidate, actual file, metric and trial measurements. | Compression optimization plus fidelity metrics |
+| `quality.profile.create` | Version 1 profile ID, name and export options. Saves immutable settings by ID. | Quality profiles |
+| `quality.profile.apply` | Profile ID. Resolves its explicit options for a subsequent export. | Quality profiles |
+
+Pixel comparisons use browser-decoded sRGB channels with premultiplied alpha, and include alpha in metrics. The SSIM variant pools RGBA samples within each nonoverlapping 8×8 block, uses population moments and averages the block scores. It is not interchangeable with published luminance Gaussian-window SSIM. Differences are affected by scaling, alignment, color conversions, transparency, text, edits and encoder implementation. The container reader reports profile signaling and presence of ICC bytes without identifying the ICC profile. It does not estimate an original JPEG quality setting. Metadata values other than orientation are not exposed through inspection.
+
+`CONSTRAINT_UNSATISFIABLE` means no tested candidate meets the constraints. Other failures include `INCOMPARABLE_DIMENSIONS`, `ENCODING_MISMATCH`, `UNSUPPORTED_FORMAT`, `REDACTION_METADATA_UNSAFE`, `RESOURCE_LIMIT`, `CANCELLED`, and `ENTITLEMENT_REQUIRED`. Pass an AbortSignal as the second argument to dispatch. Pixel loops yield every 64 rows. Native browser decode and encode can only be abandoned cooperatively. Authorization is evaluated before effects, with default free access and no checkout dependency. The reserved batch analysis capability has no execution handler yet.
+
+## Browser backend limits
+
+The current Canvas2D and aggregate-storage profile guards a 64-megapixel working set, a 24-MiB individual source, 64 MiB of original bytes per workspace and up to 24 candidate encodes per optimizer request. These are present implementation budgets shared across tiers. The raster port accepts a configurable working-set budget. The browser can reject allocations or dimensions earlier. Requests that cannot be honored fail explicitly, without downsampling or changing formats. Tiled processing, streaming blobs, per-device pressure signals and disk-backed queues are next steps for larger files. Canvas2D provides 8-bit sRGB output today. Lossless compression preserves the rendered raster supported by that path, including alpha where supported, while the explicit original download preserves the source encoding and data.
