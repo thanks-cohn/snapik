@@ -1,11 +1,13 @@
 import {Application, workspaceDestinations} from './application.js';
-import {browserMedia, browserQuality, encode, decode} from './browser-media.js';
+import {browserMedia, browserQuality, canvas, paint, encode, decode} from './browser-media.js';
 import {maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
+import {ingest,workspaceSlots} from './intake.js';
+import {canvasEditor} from './canvas-editor.js';
 import {captureFrame} from './capture.js';
 import {IndexedStore} from './indexed-store.js';
 import {mountWorkspaceTools,workspacePolicy} from './workspace-profile.js';
 
-const slots = ['slot-a','slot-b'];
+const slots = workspaceSlots;
 const app = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),workspacePolicy,browserQuality);
 type Snapshot = Awaited<ReturnType<typeof app.inspect>>;
 type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'payload'> : never : never;
@@ -15,6 +17,65 @@ let state:Snapshot;
 let selection:{kind:'layer'|'mask'; id:string}|undefined;
 let previewUrl:string|undefined;
 let busy = false;
+let editor:ReturnType<typeof canvasEditor>|undefined;
+let pendingNotice:string|undefined;
+let draftLayer:Layer|undefined;
+let draftRunning=false;
+let sourceCache:{revision:number;resources:Promise<Record<string,Awaited<ReturnType<typeof app.backup>>['resources'][number]>>}|undefined;
+
+function drawDraft(layer?:Layer) {
+  draftLayer=layer;
+  const visible=$<HTMLCanvasElement>('draft-preview');
+  if (!layer) {visible.hidden=true;sourceCache=undefined;}
+  if (!layer||draftRunning) return;
+  draftRunning=true;
+  requestAnimationFrame(async()=>{
+    const next=draftLayer;
+    const snapshot=state;
+    try {
+      if (!next) return;
+      if (sourceCache?.revision!==snapshot.revision) {
+        sourceCache={revision:snapshot.revision,resources:app.backup().then(archive=>
+          Object.fromEntries(archive.resources.map(resource=>[resource.meta.id,resource])))};
+      }
+      const {width,height}=snapshot.project.canvas;
+      const scale=Math.min(1,1250/Math.max(width,height));
+      const temp=canvas(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
+      const project={...snapshot.project,layers:snapshot.project.layers.map(item=>item.id===next.id?next:item)};
+      await paint(temp,project,await sourceCache.resources);
+      if (draftLayer&&state===snapshot) {
+        visible.width=temp.width;
+        visible.height=temp.height;
+        visible.getContext('2d')?.drawImage(temp,0,0);
+        visible.hidden=false;
+      }
+    } catch {
+      visible.hidden=true;
+      sourceCache=undefined;
+    } finally {
+      draftRunning=false;
+      if (draftLayer&&draftLayer!==next) drawDraft(draftLayer);
+    }
+  });
+}
+
+const intakeNotices:Record<string,string> = {
+  sent:'Image sent to Snipar. Find the original in Local images and in the first available inbox slot.',
+  unavailable:'Snipar could not read the original image from this page. Download it yourself, then import the file.',
+  unsupported:'Snipar could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
+  'save-failed':'Snipar could not complete image intake. Check Local images before retrying or import a saved file.'
+};
+function handleNotice(notice:string) {
+  if (!Object.hasOwn(intakeNotices,notice)) return;
+  pendingNotice=notice;
+  showNotice();
+}
+function showNotice() {
+  if (!state||busy||!pendingNotice) return;
+  const notice=pendingNotice;
+  pendingNotice=undefined;
+  void run(async()=>{state=await app.inspect();},intakeNotices[notice]);
+}
 
 async function send(intent:Intent) {
   const result = await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
@@ -25,6 +86,7 @@ async function send(intent:Intent) {
 async function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.') {
   if (busy || !state) return;
   busy = true;
+  status('Working…');
   try {
     await task();
     drawControls();
@@ -32,7 +94,7 @@ async function run(task:()=>Promise<void>, message:string|(()=>string)='Saved lo
     status(typeof message==='function'?message():message);
   } catch (error) {
     status(error instanceof Error ? error.message : 'The operation could not be completed.');
-  } finally {busy=false;}
+  } finally {busy=false;showNotice();}
 }
 function button(label:string,action:()=>void) {
   const element = document.createElement('button');
@@ -81,18 +143,8 @@ async function place(asset:Resource,slot:string,replace=false) {
 }
 async function importFile(file:Blob,name:string) {
   if (file.size > maxBytes) throw new Error('Choose a file under 24 MiB.');
-  const value = await send({type:'resource.import',payload:{data:encode(new Uint8Array(await file.arrayBuffer())),name:name.slice(0,100)}});
-  const asset = state.resources.find(r=>r.id===value.resourceId);
-  if (!asset) throw new Error('The imported resource could not be found.');
-  if (asset.kind==='font') await place(asset,'library');
-  else {
-    const slot = slots.find(slot=>!state.inbox[slot]);
-    if (slot) await place(asset,slot);
-    if (!state.project.layers.length) {
-      await send({type:'canvas.set',payload:{size:asset.size,background:null}});
-      await addImage(asset);
-    }
-  }
+  const {layerId} = await ingest(encode(new Uint8Array(await file.arrayBuffer())),name,async()=>state,send);
+  if (layerId) selection={kind:'layer',id:layerId};
 }
 function labelInput(form:HTMLElement,name:string,value:string|number|boolean,options:{min?:number;max?:number;step?:number}={}) {
   const label=document.createElement('label');
@@ -276,6 +328,7 @@ function drawControls() {
     return entry;
   }));
   properties();
+  editor?.layout();
 }
 function importFiles(files:File[]) {
   if (files.length) void run(async()=>{for (const file of files) await importFile(file,file.name);},'Files imported.');
@@ -286,10 +339,26 @@ $<HTMLInputElement>('files').onchange=event=>{
   input.value='';
 };
 document.addEventListener('paste',event=>{
-  const files=Array.from(event.clipboardData?.files??[]);
+  if ((event.target as Element|null)?.closest('input,textarea,[contenteditable]')) return;
+  const clipboard=event.clipboardData;
+  const files=Array.from(clipboard?.files??[]);
+  if (!files.length) {
+    for (const item of Array.from(clipboard?.items??[])) {
+      if (item.kind!=='file'||!item.type.startsWith('image/')) continue;
+      const file=item.getAsFile();
+      if (file) files.push(file);
+    }
+  }
   if (!files.length) return;
   event.preventDefault();
   importFiles(files);
+});
+document.addEventListener('keydown',event=>{
+  if (!(event.ctrlKey||event.metaKey)||event.altKey||event.key.toLowerCase()!=='z'||
+      (event.target as Element|null)?.closest('input,textarea,[contenteditable]')||
+      document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  void run(async()=>{await send({type:event.shiftKey?'history.redo':'history.undo',payload:{}});});
 });
 $('drop').ondragover=event=>event.preventDefault();
 $('drop').ondrop=event=>{event.preventDefault();importFiles(Array.from(event.dataTransfer?.files??[]));};
@@ -394,8 +463,33 @@ $<HTMLFormElement>('export-form').onsubmit=event=>{
 $('capture').onclick=()=>void run(async()=>{
   await importFile(await captureFrame(),'Screen capture');
 },'Captured one frame and stopped sharing.');
+const runtime=globalThis.chrome?.runtime;
+runtime?.onMessage?.addListener((message,sender)=>{
+  if (sender.id===runtime.id && !sender.tab && message?.type==='snipar.image-menu-result' &&
+      typeof message.notice==='string') handleNotice(message.notice);
+});
 void (async()=>{
-  try {state=await app.inspect();drawControls();await preview();status('Workspace ready. Drop, paste or import an image.');
-    mountWorkspaceTools(app,async()=>{state=await app.inspect();drawControls();});}
-  catch {status('Local workspace could not be opened. Check browser storage and refresh.');}
+  try {
+    state=await app.inspect();
+    editor=canvasEditor(()=>({project:state.project,resources:state.resources,
+      selected:selection?.kind==='layer'?selection.id:undefined,busy:()=>busy,
+      select:id=>{selection=id?{kind:'layer',id}:undefined;drawControls();},
+      commit:(layer,previous)=>void run(async()=>{
+        if (state.project.layers.find(item=>item.id===previous.id)!==previous) {
+          throw new Error('The selected layer changed. Try the action again.');
+        }
+        await send({type:'layer.put',payload:layer});
+      }),draft:drawDraft}));
+    drawControls();
+    await preview();
+    status('Workspace ready. Drop, paste or import an image.');
+    mountWorkspaceTools(app,async()=>{state=await app.inspect();drawControls();});
+    if (location.hash.startsWith('#image-')) {
+      handleNotice(location.hash.slice(7));
+      history.replaceState(null,'',location.pathname+location.search);
+    } else showNotice();
+  } catch(error) {
+    console.error('Snipar workspace startup failed',error);
+    status('Local workspace could not be opened. Check browser storage, refresh, and verify you loaded dist/unpacked or dist/unpacked-dev.');
+  }
 })();

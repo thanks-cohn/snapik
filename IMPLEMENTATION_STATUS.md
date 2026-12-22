@@ -2,6 +2,19 @@
 
 Implementation started from `60c071d` on `attempted-one-shot`. This branch provides a functional local-first editing workspace and a browser-based programmatic path. The design documents and acceptance matrix remain the broader target. Shipping or sales readiness still requires separate qualification.
 
+## Interactive editor sprint
+
+The canvas supports direct image and text selection, dragging, resize and rotation handles, interactive image source cropping, direct text editing and view-only pan and zoom. Commit paths use the existing revision-checked `layer.put` command. Geometry previews share the existing rasterizer. The Chrome image menu routes fetched source bytes through shared intake. Zod is pinned to 4.6.7 for GHSA-mrhx-c7xc-m3w5. No API versions or project representations changed.
+
+Verification on Linux Chromium 156.0.8078.79 includes real pointer and keyboard interaction in the packaged workspace, rotated resizing/cropping, one-step undo and redo, Ctrl+V from the browser clipboard, file drop, and image-menu worker intake with the Chrome API replaced by a test double. The menu test verifies byte-identical download and explicit failure on denied and malformed input. The managed Chrome administrator still blocks unpacked installation, so actual menu registration and cross-site behavior require the [manual checklist](docs/implementation/MANUAL_TESTING.md).
+
+The final sprint run passed `npm audit` with zero reported vulnerabilities, `npm run typecheck`, all nine `npm test` cases, both packaging audits, and deterministic replay against the existing Chromium 156 evidence. ZIP SHA-256 values:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `dist/snipar.zip` | `550fc21be8297b2660973a0e95372a368a104eb2cdbf6d9c6f039106d110b05f` |
+| `dist/snipar-dev.zip` | `2846dd93fed7da4d79d50dd38d3e58ac71f06bfac45ab270bf2de45f02310c84` |
+
 ## Developer Mode build follow-up
 
 The standard and Local QA variants are built and packaged separately. The QA variant uses an opt-in, session-local entitlement fixture in the existing policy and a panel for running the implemented premium commands. The standard bundle excludes the fixture and panel. The toolbar uses Chrome runtime contexts to open or focus the workspace without added permissions. Capture waits for the first presented frame and stops all sharing tracks before encoding and importing the PNG.
@@ -26,8 +39,8 @@ The 5.184-megapixel real-file benchmark used a locally installed wallpaper. PNG 
 
 ## Remaining scope
 
-1. Install the exact ZIP in authorized clean and upgrade Chrome profiles. Verify toolbar, capture and cancellation on actual supported platforms, then add shortcuts, active-tab and context-menu intake, focus policy and opt-in site gestures. Exercise paste, drop, ICC/orientation edge cases, real font faces and accessibility journeys on those profiles.
-2. Extend the editor with interactive canvas crop, zoom and pan, selection handles, richer typography, clipboard export, font removal, complete settings and project management. Qualify large files under memory pressure, split IndexedDB blob and receipt stores, and provide a tiled or streaming high-bit-depth renderer with explicit ICC profiles. Canvas2D currently preserves only the supported 8-bit sRGB result in edited files. See the API reference for resource budgets and metrics limitations.
+1. Install the exact ZIP in authorized clean and upgrade Chrome profiles. Verify toolbar, capture, cancellation and the native image menu on supported platforms, then add shortcuts and opt-in site gestures. Exercise paste, drop, ICC/orientation edge cases, real font faces and accessibility journeys on those profiles.
+2. Extend the editor with interactive document-wide crop, richer typography, clipboard export, font removal, complete settings and project management. Qualify large files under memory pressure, split IndexedDB blob and receipt stores, and provide a tiled or streaming high-bit-depth renderer with explicit ICC profiles. Canvas2D currently preserves only the supported 8-bit sRGB result in edited files. See the API reference for resource budgets and metrics limitations.
 3. Extend simulation with generated scenarios, general replay inputs, systematic concurrency and fault schedules, and batch analysis/jobs with bounded memory. Add source/target profile detail, profile management UI and robust comparative metrics on licensed photo/ICC/EXIF fixtures. Batch processing capability is reserved. Future Stripe commerce requires owner-approved product-specific configuration and separate test-mode qualification. The app build contains no provider or live payment flow.
 
 ## Resume request

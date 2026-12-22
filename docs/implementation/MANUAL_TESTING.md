@@ -15,6 +15,8 @@ npm run package
 npm run package:dev
 ```
 
+Load only a built directory. The raw `extension/` folder is missing bundled JavaScript and will report `workspace.js net::ERR_FILE_NOT_FOUND`. If startup stalls, check **Errors** on the extension card and confirm the selected directory.
+
 The source packaging commands require `zip` and `unzip`. The prebuilt ZIPs need only an archive extractor.
 
 1. Use Chrome 140 or later in a local profile that permits Developer Mode and unpacked extensions. Test with disposable data in a separate browser profile.
@@ -22,7 +24,7 @@ The source packaging commands require `zip` and `unzip`. The prebuilt ZIPs need 
 3. Open Chrome’s Extensions menu and pin **Snipar** or **Snipar Local QA**. Click its toolbar icon.
 4. Verify the workspace opens at a `chrome-extension://…/index.html` URL, and the extensions page reports no errors. Use **Reload** on the extensions page after rebuilding. Keep the same directory to retain the extension’s local data. Back up before moving directories or removing the extension.
 
-Both build profiles request zero host or optional permissions. Capture uses the browser’s display picker after a click on **Capture screen** and requests video only. Grant any required operating-system screen recording access through normal system settings. If the profile blocks unpacked extensions or capture, use a profile where testing is authorized. File import, paste, and drop remain available when capture is unavailable.
+Both profiles declare `contextMenus`, `activeTab` and `scripting` for explicit image-menu clicks. They declare no broad host or optional permissions. Capture uses the browser’s display picker after a click on **Capture screen** and requests video only. Grant any required operating-system screen recording access through normal system settings. If the profile blocks unpacked extensions or capture, use a profile where testing is authorized. File import, paste, and drop remain available when capture is unavailable.
 
 ## Standard workspace checklist
 
@@ -33,7 +35,10 @@ Record Chrome version, OS, build checksum and pass, fail or blocked for each ite
 | Toolbar | Click once, switch tabs, then click again. Repeat after closing the workspace. | Opens a workspace, focuses it on the second click, and opens a replacement after closure. No permissions prompt. |
 | Capture | Click **Capture screen** and cancel. Repeat and select a harmless tab, window or screen supported by Chrome. | Cancel leaves the image list unchanged. Approval imports one PNG frame, ends sharing and never requests audio. |
 | Intakes and inbox | Import a JPEG, paste an image and drop a PNG. Send an asset to an occupied slot and cancel, then confirm. | Sources remain in the library. The occupied slot changes only after confirmation. |
-| Editing and layers | Add two image layers and a text layer. Move, resize, flip, rotate, crop the source, hide, reorder and lock layers. Undo, redo and reload. | Preview and export follow layer order and transforms. Locked layers reject changes. The saved workspace survives reload. |
+| Native image menu | Right-click a same-origin PNG, JPEG or WebP on an ordinary HTTPS page and choose **Send image to Snipar**. Repeat with a page or framed image that denies access. | Snipar opens or focuses and shows a status. On success, the local library preserves the fetched original and places it in the first empty inbox slot. On denial, Snipar suggests saving and importing the file. It does not take a screenshot. |
+| Editing and layers | Drag an image and text layer. Resize from a corner, rotate from the round handle and Shift-drag to snap. Undo and redo after each gesture. Check a locked layer and reload. | The artwork tracks the gesture at zoom. Each completed gesture is one undo step. Locked layers remain unchanged. |
+| Crop and view | At non-default zoom, rotate an image, choose **Crop image**, and drag its green edge handles. Reverse the crop direction, undo and inspect the original. Pan with Space while dragging or **Pan**, then select **Fit**. | Crop edits source and layer bounds without modifying the original bytes. Pan and zoom do not modify the project or export. |
+| Direct text editing | Double-click text on canvas or select the layer and press Enter. Enter replacement text, apply it, undo it and try Cancel. | Applying is one undoable edit. Cancel preserves text. Clipboard text still pastes into the text editor. |
 | Fonts | Import a local TTF or WOFF2, select it in a text layer and reload. | The imported font is available and the layer renders with it after reload. |
 | Redaction | Cover an obvious colored region and export a resized PNG. Inspect the exported pixels and metadata. | Covered pixels are opaque and source metadata is stripped. Rendered format choices are restricted to verified redaction-safe PNG. Editable backups retain originals. |
 | Export | With masks removed, export PNG and lossless WebP with transparency, JPEG with a matte, and lossy WebP below 100 quality. Try custom dimensions and nearest-neighbor. | Encoded dimensions and format match the selections. Measured file size matches the downloaded file. Unsupported mode requests fail explicitly. |
@@ -53,6 +58,6 @@ Load **Snipar Local QA** from its own unpacked directory. Import a small image a
 
 ## Known limitations
 
-Exact extension loading and the real picker remain unverified in managed cloud Chromium. Its administrator policy blocks unpacked installation. Browser tests cover the packaged UI on an isolated test origin, the worker against a Chrome API double, and capture against a supplied video stream and a simulated picker denial. The interactive checklist is the remaining verification step on an authorized installation.
+Exact extension loading, the native context-menu click and the real picker remain unverified in managed cloud Chromium. Its administrator policy blocks unpacked installation. Browser tests cover the packaged UI on an isolated test origin, the worker against a Chrome API double, and capture against a supplied video stream and a simulated picker denial. The interactive checklist is the remaining verification step on an authorized installation.
 
-Capture behavior varies by OS and Chrome policy. Global shortcuts, context-menu intake, opt-in site gestures, batch analysis, broader ICC and high-bit-depth processing, and live checkout remain unfinished. The QA panel exercises existing commands and does not implement a consumer purchase interface. See [implementation status](../../IMPLEMENTATION_STATUS.md) and [API limitations](API.md).
+Capture behavior varies by OS and Chrome policy. The image menu can be blocked by protected pages, cross-origin frames, CORS, redirects, authentication, unsupported formats or the 24 MiB source budget. On these pages, save the image yourself and import the file if permitted. Global shortcuts, interactive document-wide crop, opt-in site gestures, batch analysis, broader ICC and high-bit-depth processing, and live checkout remain unfinished. The QA panel exercises existing commands and does not implement a consumer purchase interface. See [implementation status](../../IMPLEMENTATION_STATUS.md) and [API limitations](API.md).

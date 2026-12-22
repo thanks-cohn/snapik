@@ -36,8 +36,20 @@
   </aside>
   <section class="stage" aria-label="Project preview">
     <div class="stage-bar"><span id="descr"></span><button id="refresh">Refresh</button></div>
-    <div id="drop"><img id="preview" alt="Current project preview"></div>
-    <p id="status" role="status" aria-live="polite">Opening local workspace…</p>
+    <div class="actions editor-tools" aria-label="Canvas tools">
+      <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
+      <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button>
+      <button id="pan-mode" aria-pressed="false">Pan</button>
+      <button id="crop-mode" aria-pressed="false" disabled>Crop image</button>
+    </div>
+    <div id="drop" tabindex="0" aria-label="Canvas" aria-describedby="canvas-help">
+      <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
+        <canvas id="draft-preview" hidden aria-hidden="true"></canvas>
+        <svg id="selection-overlay" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <small id="canvas-help">Drag layers or handles. Double-click text to edit. Hold Space to pan. Shift snaps rotation.</small>
+    <p id="status" role="status" aria-live="polite">Opening local workspace… If this persists, load dist/unpacked or dist/unpacked-dev in Chrome, then check the extension errors.</p>
   </section>
   <aside class="panel" aria-label="Properties">
     <h2>Canvas</h2>
@@ -52,6 +64,12 @@
     <div id="properties">Select a layer or redaction.</div>
   </aside>
 </main>
+<dialog id="direct-text" aria-labelledby="direct-text-title">
+  <form><h2 id="direct-text-title">Edit canvas text</h2>
+    <label>Text<textarea rows="6" maxlength="4000"></textarea></label>
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Apply text</button></div>
+  </form>
+</dialog>
 <dialog id="export-dialog">
   <form id="export-form">
     <h2>Export image</h2>

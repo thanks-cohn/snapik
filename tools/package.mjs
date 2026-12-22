@@ -11,9 +11,9 @@ const root=resolve(development?'dist/unpacked-dev':'dist/unpacked');
 const files=['THIRD_PARTY.txt','index.html','manifest.json','style.css','worker.js','workspace.js'];
 if (JSON.stringify((await readdir(root)).sort())!==JSON.stringify(files)) throw new Error('Unexpected unpacked package contents');
 const manifest=JSON.parse(await readFile(root+'/manifest.json','utf8'));
-const forbiddenFields=['permissions','optional_permissions','host_permissions','optional_host_permissions',
+const forbiddenFields=['optional_permissions','host_permissions','optional_host_permissions',
   'externally_connectable','content_scripts','web_accessible_resources'];
-if (manifest.manifest_version!==3 || manifest.name!==(development?'Snipar Local QA':'Snipar') ||
+if (manifest.manifest_version!==3 || JSON.stringify(manifest.permissions)!==JSON.stringify(['activeTab','contextMenus','scripting']) || manifest.name!==(development?'Snipar Local QA':'Snipar') ||
     manifest.background?.service_worker!=='worker.js' || !manifest.action?.default_title ||
     Object.hasOwn(manifest.action,'default_popup') || forbiddenFields.some(key=>Object.hasOwn(manifest,key)) ||
     manifest.content_security_policy?.extension_pages!=="script-src 'self'; object-src 'none'; connect-src 'none'") {

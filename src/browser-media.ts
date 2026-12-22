@@ -17,7 +17,7 @@ export function encode(bytes:Uint8Array) {
 export const decode = (data:string) => Uint8Array.from(atob(data),character=>character.charCodeAt(0));
 const file = (stored:Stored) => new Blob([decode(stored.data)],{type:stored.meta.mime});
 const text = (b:Uint8Array,start:number,length:number) => String.fromCharCode(...b.subarray(start,start+length));
-function rasterHeader(b:Uint8Array<ArrayBuffer>) {
+export function rasterHeader(b:Uint8Array<ArrayBuffer>) {
   const view = new DataView(b.buffer);
   if (b.length >= 24 && text(b,0,8) === '\x89PNG\r\n\x1a\n' && text(b,12,4) === 'IHDR') {
     return {mime:'image/png' as const,width:view.getUint32(16),height:view.getUint32(20)};

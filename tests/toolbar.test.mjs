@@ -10,18 +10,20 @@ test('packaged toolbar opens one workspace and focuses an existing workspace',as
   const errors=[];
   let click;
   let workspace;
+  const event={addListener(){}};
   const chrome={
+    contextMenus:{onClicked:event},
     action:{onClicked:{addListener(listener){click=listener;}}},
     runtime:{
+      onInstalled:event,
       getURL(path){assert.equal(path,'index.html');return workspaceUrl;},
       async getContexts(query){
         assert.equal(query.contextTypes.join(','),'TAB');
-        assert.equal(query.documentUrls.join(','),workspaceUrl);
         return workspace ? [workspace] : [];
       }
     },
     tabs:{
-      async create({url}){calls.push(['open',url]);workspace={tabId:42,windowId:7};},
+      async create({url}){calls.push(['open',url]);workspace={tabId:42,windowId:7,documentUrl:workspaceUrl};},
       async update(id,{active}){calls.push(['activate',id,active]);return workspace;}
     },
     windows:{async update(id,{focused}){calls.push(['focus',id,focused]);}}

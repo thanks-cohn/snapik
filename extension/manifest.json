@@ -4,7 +4,18 @@
   "version": "0.1.0",
   "description": "Compose, redact and export images locally.",
   "minimum_chrome_version": "140",
-  "action": {"default_title": "Open Snipar"},
-  "background": {"service_worker": "worker.js"},
-  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"}
+  "action": {
+    "default_title": "Open Snipar"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "scripting"
+  ]
 }

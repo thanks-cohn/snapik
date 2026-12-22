@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=24"},
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node tools/build.mjs",
@@ -13,6 +15,13 @@
     "package": "npm run build && node tools/package.mjs",
     "package:dev": "npm run build:dev && node tools/package.mjs development"
   },
-  "dependencies": {"zod": "4.3.6"},
-  "devDependencies": {"esbuild": "0.25.12", "playwright-core": "1.58.2", "typescript": "5.9.3"}
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.58.2",
+    "typescript": "5.9.3"
+  }
 }

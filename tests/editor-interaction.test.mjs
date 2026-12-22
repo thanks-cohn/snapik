@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {chromium} from 'playwright-core';
+import {browserOptions} from '../tools/browser.mjs';
+import {fixture} from '../tools/scenario.mjs';
+
+const origin='http://localhost:47865';
+async function open(browser,init) {
+  const page=await browser.newPage({viewport:{width:1420,height:1050}});
+  page.setDefaultTimeout(4500);
+  if (init) await page.addInitScript(init);
+  await page.route(origin+'/**',async route=>{
+    const name=new URL(route.request().url()).pathname.slice(1)||'index.html';
+    if(name==='fixture.png') {
+      const data=fixture();
+      return route.fulfill({contentType:'image/png',body:data});
+    }
+    if(name==='invalid.png') return route.fulfill({body:'not an image'});
+    const formats={'index.html':'text/html','workspace.js':'text/javascript','style.css':'text/css'};
+    if(!formats[name]) return route.abort();
+    return route.fulfill({contentType:formats[name],body:await readFile('dist/unpacked/'+name)});
+  });
+  await page.goto(origin+'/');
+  await page.locator('#status').getByText(/Workspace ready/).waitFor();
+  return page;
+}
+
+async function drag(page,from,to) {
+  await page.mouse.move(from.x,from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x,to.y,{steps:5});
+  await page.mouse.up();
+}
+const middle=({x,y,width,height})=>({x:x+width/2,y:y+height/2});
+
+test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan and undo',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser);
+    await page.locator('#files').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:fixture()});
+    await page.locator('#status').getByText('Files imported.').waitFor();
+    const canvas=page.locator('#canvas-form');
+    await canvas.getByLabel('Width').fill('12');
+    await canvas.getByLabel('Height').fill('12');
+    await canvas.getByRole('button',{name:'Apply canvas'}).click();
+    await page.locator('#descr').getByText(/12 × 12/).waitFor();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    const property=name=>page.locator('#properties').getByLabel(name,{exact:true});
+    const revision=async()=>Number((await page.locator('#descr').innerText()).split('Revision ')[1]);
+    const board=page.locator('#artboard');
+    await page.getByRole('button',{name:'Zoom in'}).click();
+    assert.equal(await page.locator('#zoom-level').innerText(),'125%');
+    const scale=(await board.boundingBox()).width/12;
+    const p=({x,y},box)=>({x:box.x+x*scale,y:box.y+y*scale});
+    let box=await board.boundingBox();
+    const before=await revision();
+    await drag(page,p({x:2,y:2},box),p({x:4,y:3},box));
+    await page.locator('#descr').getByText(new RegExp('Revision '+(before+1)+'$')).waitFor();
+    assert.equal(await revision(),before+1);
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.ok(Math.abs(Number(await property('X').inputValue())-2)<.05);
+    assert.ok(Math.abs(Number(await property('Y').inputValue())-1)<.05);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(()=>document.querySelector('#properties input[name=X]').value==='0');
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    await page.keyboard.press('Control+Shift+z');
+    await page.waitForFunction(()=>Number(document.querySelector('#properties input[name=X]').value)>1);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    const turn=middle(await page.locator('[data-editor-handle=turn]').boundingBox());
+    box=await board.boundingBox();
+    const pivot=p({x:4,y:3},box);
+    await drag(page,turn,{x:pivot.x+(pivot.y-turn.y),y:pivot.y});
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.ok(Math.abs(Number(await property('Rotation').inputValue())-90)<2);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    const resize=middle(await page.locator('[data-editor-handle=resize][data-x="1"][data-y="1"]').boundingBox());
+    await drag(page,resize,{x:resize.x,y:resize.y+scale});
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.ok(Number(await property('Width').inputValue())>4.8);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    await page.getByRole('button',{name:'Crop image'}).click();
+    const beforeCrop=await revision();
+    const crop=middle(await page.locator('[data-editor-handle=crop][data-x="-1"]').boundingBox());
+    await drag(page,crop,{x:crop.x,y:crop.y+scale});
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.ok(Number(await property('Source crop X').inputValue())>.5);
+    assert.ok(Number(await property('Source crop width').inputValue())<3.5);
+    assert.equal(await revision(),beforeCrop+1);
+    await page.keyboard.press('Control+z');
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.equal(await property('Source crop width').inputValue(),'4');
+    await page.keyboard.press('Control+Shift+z');
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.ok(Number(await property('Source crop width').inputValue())<3.5);
+    const initial=await board.boundingBox();
+    const beforePan=await revision();
+    await page.getByRole('button',{name:'Pan',exact:true}).click();
+    await drag(page,p({x:6,y:6},initial),p({x:7,y:6},initial));
+    assert.ok((await board.boundingBox()).x>initial.x+scale/2);
+    assert.equal(await revision(),beforePan);
+    await page.getByRole('button',{name:'Pan',exact:true}).click();
+    await page.getByRole('button',{name:'Fit',exact:true}).click();
+    // Add a text layer and move its numeric box into the small fixture canvas.
+    await page.getByRole('button',{name:'Add text'}).click();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    for(const [key,val] of [['X','1'],['Y','1'],['Width','6'],['Height','4'],['Font size','2']]) {
+      await property(key).fill(val);
+    }
+    await page.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    const current=await board.boundingBox();
+    const click={x:current.x+current.width/5,y:current.y+current.height/5};
+    await page.mouse.dblclick(click.x,click.y);
+    const dialog=page.getByRole('dialog',{name:'Edit canvas text'});
+    await dialog.getByLabel('Text').fill('Direct edit');
+    await dialog.getByRole('button',{name:'Apply text'}).click();
+    await page.locator('#layers').getByRole('button',{name:'Direct edit'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    const beforeText=await revision();
+    const textFrom={x:current.x+current.width/4,y:current.y+current.height/4};
+    await drag(page,textFrom,{x:textFrom.x+current.width/12,y:textFrom.y});
+    await page.locator('#descr').getByText(new RegExp('Revision '+(beforeText+1)+'$')).waitFor();
+    assert.equal(await revision(),beforeText+1);
+    assert.ok(Number(await property('X').inputValue())>1.8);
+  } finally {await browser.close();}
+});
+
+test('Ctrl+V and file drop import images into the packaged workspace',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser);
+    await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.evaluate(async bytes=>{
+      const png=new Blob([Uint8Array.from(bytes)],{type:'image/png'});
+      await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+    },[...fixture()]);
+    await page.locator('#drop').focus();
+    await page.keyboard.press('Control+v');
+    await page.locator('#status').getByText('Files imported.').waitFor();
+    await page.getByText(/Image 1 · 4 × 4/).waitFor();
+    await page.evaluate(bytes=>{
+      const data=new DataTransfer();
+      const blob=new Uint8Array(bytes.length+1);
+      blob.set(bytes);
+      data.items.add(new File([blob],'drop.png',{type:'image/png'}));
+      document.querySelector('#drop').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));
+    },[...fixture()]);
+    await page.getByText(/Image 2 · 4 × 4/).waitFor();
+  } finally {await browser.close();}
+});
+
+test('native image menu adapter imports original bytes and reports denied and malformed sources',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser,()=>{
+      const listeners={};
+      const event=name=>({addListener(fn){listeners[name]=fn;}});
+      window.menuTest={listeners,requests:[]};
+      window.chrome={
+        action:{onClicked:event('action')},
+        runtime:{id:'snipar',getURL:path=>location.origin+'/'+path,
+          onInstalled:event('install'),onMessage:event('message'),
+          async getContexts(){return [{tabId:42,documentUrl:location.origin+'/index.html'}];},
+          async sendMessage(data){listeners.message(data,{id:'snipar'});}
+        },
+        tabs:{async update(){return {windowId:2};}},
+        windows:{async update(){}},
+        contextMenus:{removeAll(fn){fn();},create(data,fn){window.menuTest.item=data;fn();},onClicked:event('menu')},
+        scripting:{async executeScript(request){
+          window.menuTest.requests.push({target:request.target,url:request.args[0]});
+          if(request.args[0].endsWith('/denied.png')) throw new Error('Permission denied');
+          return [{result:await request.func(...request.args)}];
+        }}
+      };
+    });
+    await page.addScriptTag({content:await readFile('dist/unpacked/worker.js','utf8')});
+    const registration=await page.evaluate(()=>{window.menuTest.listeners.install();return window.menuTest.item;});
+    assert.deepEqual(registration,{id:'send-image-to-snipar',title:'Send image to Snipar',contexts:['image']});
+    const click=path=>page.evaluate(path=>window.menuTest.listeners.menu({
+      menuItemId:'send-image-to-snipar',srcUrl:location.origin+path,frameId:5},{id:7}),path);
+    await click('/fixture.png');
+    await page.locator('#status').getByText(/Image sent to Snipar/).waitFor();
+    await page.getByText(/Image 1 · 4 × 4/).waitFor();
+    await page.getByText(/Slot 1 · Ready/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.menuTest.requests[0].target),{tabId:7,frameIds:[5]});
+    const downloading=page.waitForEvent('download');
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'Download original'}).click();
+    assert.deepEqual(await readFile(await (await downloading).path()),fixture());
+    await click('/denied.png');
+    await page.locator('#status').getByText(/could not read the original/).waitFor();
+    await click('/invalid.png');
+    await page.locator('#status').getByText(/could not identify/).waitFor();
+    assert.equal(await page.getByText(/Image 2 ·/).count(),0);
+  } finally {await browser.close();}
+});

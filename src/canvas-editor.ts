@@ -1,0 +1,217 @@
+import {clamp,center,contains,crop,move,resize,turn,type Point,type Edge,type Size} from './editor-geometry.js';
+import type {Layer,Project,Resource} from './contracts.js';
+
+type View = {
+  project:Project; resources:Resource[]; selected:string|undefined;
+  select(id?:string):void; commit(layer:Layer,previous:Layer):void; draft(layer?:Layer):void; busy():boolean;
+};
+
+const svg=(tag:string,attributes:Record<string,string|number>)=>{
+  const element=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [key,value] of Object.entries(attributes)) element.setAttribute(key,String(value));
+  return element;
+};
+const edges:Edge[]=[{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}];
+const cropEdges:Edge[]=[{x:-1,y:0},{x:1,y:0},{x:0,y:-1},{x:0,y:1}];
+
+export function canvasEditor(get:()=>View) {
+  const stage=document.querySelector<HTMLElement>('#drop')!;
+  const board=document.querySelector<HTMLElement>('#artboard')!;
+  const overlay=document.querySelector<SVGSVGElement>('#selection-overlay')!;
+  const scaleLabel=document.querySelector<HTMLOutputElement>('#zoom-level')!;
+  const cropButton=document.querySelector<HTMLButtonElement>('#crop-mode')!;
+  const panButton=document.querySelector<HTMLButtonElement>('#pan-mode')!;
+  const dialog=document.querySelector<HTMLDialogElement>('#direct-text')!;
+  const text=dialog.querySelector('textarea')!;
+  let editing:Extract<Layer,{kind:'text'}>|undefined;
+  let viewZoom=1,offset={x:0,y:0},scale=1;
+  let cropId:string|undefined,panMode=false,space=false;
+  let lastTextTap:{id:string;time:number;point:Point}|undefined;
+  type Edit={id:number;start:Point;screen:Point;layer:Layer;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
+  let action:Edit|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
+  const pick=(point:Point)=>[...get().project.layers].reverse().find(layer=>layer.visible&&contains(layer,point));
+  const selected=()=>get().project.layers.find(layer=>layer.id===get().selected);
+  const at=(x:number,y:number)=>{
+    const origin=board.getBoundingClientRect();
+    return {x:(x-origin.left)/scale,y:(y-origin.top)/scale};
+  };
+  const localScreen=(x:number,y:number)=>{
+    const origin=stage.getBoundingClientRect();
+    return {x:x-origin.left-stage.clientLeft,y:y-origin.top-stage.clientTop};
+  };
+
+  function layout() {
+    const {width,height}=get().project.canvas;
+    scale=Math.max(.00001,Math.min(Math.max(1,stage.clientWidth-84)/width,Math.max(1,stage.clientHeight-84)/height)*viewZoom);
+    const w=width*scale,h=height*scale;
+    Object.assign(board.style,{width:w+'px',height:h+'px',left:((stage.clientWidth-w)/2+offset.x)+'px',
+      top:((stage.clientHeight-h)/2+offset.y)+'px'});
+    overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    scaleLabel.value=Math.round(viewZoom*100)+'%';
+    outline();
+  }
+  function outline() {
+    const layer=action&&action.mode!=='pan'?action.draft??action.layer:selected();
+    if (cropId && (layer?.id!==cropId || layer.locked || !layer.visible)) cropId=undefined;
+    cropButton.disabled=layer?.kind!=='image'||layer.locked||!layer.visible;
+    cropButton.setAttribute('aria-pressed',String(Boolean(cropId)));
+    overlay.replaceChildren();
+    if(!layer?.visible) return;
+    const {width,height}=layer.rect;
+    const c=center(layer.rect);
+    const group=svg('g',{transform:`translate(${c.x} ${c.y}) rotate(${layer.rotation})`});
+    group.append(svg('rect',{x:-width/2,y:-height/2,width,height,class:cropId?'editor-crop':'editor-bounds',
+      'vector-effect':'non-scaling-stroke'}));
+    if (!layer.locked) {
+      for (const edge of cropId?cropEdges:edges) {
+        const h=svg('circle',{cx:width*edge.x/2,cy:height*edge.y/2,r:6/scale,class:'editor-handle'});
+        h.dataset.editorHandle=cropId?'crop':'resize';
+        h.dataset.x=String(edge.x);h.dataset.y=String(edge.y);
+        group.append(h);
+      }
+      if (!cropId) {
+        group.append(svg('line',{x1:0,y1:-height/2,x2:0,y2:-height/2-24/scale,class:'editor-bounds',
+          'vector-effect':'non-scaling-stroke'}));
+        const handle=svg('circle',{cx:0,cy:-height/2-24/scale,r:6/scale,class:'editor-handle'});
+        handle.dataset.editorHandle='turn';
+        group.append(handle);
+      }
+    }
+    overlay.append(group);
+  }
+  function zoom(next:number,point={x:stage.clientWidth/2,y:stage.clientHeight/2}) {
+    if (action) return;
+    const value=clamp(next,.25,8);
+    const ratio=value/viewZoom;
+    const cx=stage.clientWidth/2,cy=stage.clientHeight/2;
+    offset={x:point.x-cx-(point.x-cx-offset.x)*ratio,y:point.y-cy-(point.y-cy-offset.y)*ratio};
+    viewZoom=value;
+    layout();
+  }
+  function startText(layer:Layer|undefined) {
+    if (layer?.kind!=='text'||layer.locked||!layer.visible||get().busy()||dialog.open) return;
+    editing=layer;
+    text.value=layer.text;
+    dialog.showModal();
+    text.focus();
+    text.select();
+  }
+  dialog.querySelector('form')!.onsubmit=event=>{
+    event.preventDefault();
+    const layer=editing;
+    const value=text.value;
+    dialog.close();
+    if (layer && value!==layer.text) get().commit({...layer,text:value},layer);
+  };
+  dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>dialog.close();
+  dialog.onclose=()=>{editing=undefined;stage.focus();};
+  text.onkeydown=event=>{
+    if (event.key==='Enter' && (event.ctrlKey||event.metaKey)) {
+      event.preventDefault();
+      dialog.querySelector('form')!.requestSubmit();
+    }
+  };
+  stage.addEventListener('pointerdown',event=>{
+    if (action || get().busy() || (event.button!==0&&event.button!==1)) return;
+    const screen={x:event.clientX,y:event.clientY};
+    stage.focus({preventScroll:true});
+    if (space||panMode||event.button===1) action={id:event.pointerId,screen,mode:'pan',offset};
+    else {
+      const start=at(screen.x,screen.y);
+      const handle=(event.target as SVGElement).dataset.editorHandle;
+      const layer=handle?selected():pick(start);
+      get().select(layer?.id);
+      if (!layer||layer.locked) return;
+      const mode=handle==='resize'||handle==='turn'||handle==='crop'?handle:'move';
+      const data=(event.target as SVGElement).dataset;
+      const edge={x:Number(data.x),y:Number(data.y)} as Edge;
+      const resource=layer.kind==='image'?get().resources.find(r=>r.id===layer.asset):undefined;
+      action={id:event.pointerId,start,screen,layer,mode,edge,size:resource?.kind==='image'?resource.size:undefined};
+    }
+    event.preventDefault();
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener('pointermove',event=>{
+    if (!action||action.id!==event.pointerId) return;
+    const x=event.clientX-action.screen.x,y=event.clientY-action.screen.y;
+    if (action.mode==='pan') {
+      offset={x:action.offset.x+x,y:action.offset.y+y};
+      layout();
+      return;
+    }
+    if (!action.draft && Math.hypot(x,y)<3) return;
+    const point=at(event.clientX,event.clientY);
+    const delta={x:point.x-action.start.x,y:point.y-action.start.y};
+    const {layer,edge,size}=action;
+    if (action.mode==='resize'&&edge) action.draft=resize(layer,edge,delta);
+    else if (action.mode==='turn') action.draft=turn(layer,action.start,point,event.shiftKey);
+    else if (action.mode==='crop'&&edge&&size&&layer.kind==='image') action.draft=crop(layer,size,edge,delta);
+    else if (action.mode==='move') action.draft=move(layer,delta);
+    outline();
+    get().draft(action.draft);
+  });
+  function finish(event:PointerEvent,commit:boolean) {
+    if (!action||action.id!==event.pointerId) return;
+    const previous=action;
+    action=undefined;
+    get().draft();
+    if (commit&&previous.mode!=='pan'&&previous.draft&&
+      JSON.stringify(previous.draft)!==JSON.stringify(previous.layer)) get().commit(previous.draft,previous.layer);
+    if (commit&&previous.mode==='move'&&!previous.draft&&previous.layer.kind==='text') {
+      const {clientX:x,clientY:y,timeStamp:time}=event;
+      const last=lastTextTap;
+      if(last?.id===previous.layer.id&&time-last.time<450&&Math.hypot(x-last.point.x,y-last.point.y)<6) {
+        lastTextTap=undefined;
+        startText(previous.layer);
+      } else lastTextTap={id:previous.layer.id,time,point:{x,y}};
+    } else lastTextTap=undefined;
+    outline();
+  }
+  stage.addEventListener('pointerup',event=>finish(event,true));
+  stage.addEventListener('pointercancel',event=>finish(event,false));
+  stage.addEventListener('lostpointercapture',event=>finish(event,false));
+  stage.addEventListener('dblclick',event=>{
+    if (!space&&!panMode) startText(pick(at(event.clientX,event.clientY)));
+  });
+  stage.addEventListener('wheel',event=>{
+    if (!event.ctrlKey&&!event.metaKey) return;
+    event.preventDefault();
+    zoom(viewZoom*(event.deltaY<0?1.15:1/1.15),localScreen(event.clientX,event.clientY));
+  },{passive:false});
+  stage.addEventListener('keydown',event=>{
+    if (event.code==='Space') {space=true;event.preventDefault();return;}
+    if (event.key==='Escape') {action=undefined;cropId=undefined;get().draft();get().select();return;}
+    if (event.key==='Enter') {startText(selected());return;}
+    const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}};
+    const direction=directions[event.key];
+    const layer=selected();
+    if (!direction||action||get().busy()) return;
+    if (panMode||space) {
+      event.preventDefault();
+      offset={x:offset.x+direction.x*24,y:offset.y+direction.y*24};
+      layout();
+    } else if (layer?.visible&&!layer.locked) {
+      event.preventDefault();
+      const step=event.shiftKey?10:1;
+      get().commit(move(layer,{x:step*direction.x,y:step*direction.y}),layer);
+    }
+  });
+  window.addEventListener('keyup',event=>{if(event.code==='Space')space=false;});
+  window.addEventListener('blur',()=>{space=false;action=undefined;get().draft();outline();});
+  document.querySelector<HTMLButtonElement>('#zoom-in')!.onclick=()=>zoom(viewZoom*1.25);
+  document.querySelector<HTMLButtonElement>('#zoom-out')!.onclick=()=>zoom(viewZoom/1.25);
+  document.querySelector<HTMLButtonElement>('#zoom-reset')!.onclick=()=>{if(!action){viewZoom=1;offset={x:0,y:0};layout();}};
+  panButton.onclick=()=>{
+    panMode=!panMode;
+    panButton.setAttribute('aria-pressed',String(panMode));
+    stage.focus();
+  };
+  cropButton.onclick=()=>{
+    const layer=selected();
+    cropId=cropId?undefined:layer?.id;
+    outline();
+    stage.focus();
+  };
+  new ResizeObserver(layout).observe(stage);
+  return {layout};
+}

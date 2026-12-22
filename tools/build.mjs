@@ -10,7 +10,7 @@ const development = profile==='development';
 const outdir = development ? 'dist/unpacked-dev' : 'dist/unpacked';
 const developmentModule = fileURLToPath(new URL('../src/dev/workspace-profile.ts',import.meta.url));
 await mkdir(outdir,{recursive:true});
-for (const file of ['index.html','style.css','worker.js']) {
+for (const file of ['index.html','style.css']) {
   await copyFile('extension/'+file,outdir+'/'+file);
 }
 const manifest = JSON.parse(await readFile('extension/manifest.json','utf8'));
@@ -31,6 +31,9 @@ const workspace = await build({entryPoints:['src/workspace.ts'],outdir,bundle:tr
         resolve(args.importer)===resolve('src/workspace.ts') ? {path:developmentModule} : undefined);
     }
   }] : []});
+const worker=await build({entryPoints:['src/worker.ts'],outdir,bundle:true,minify:true,format:'iife',target:'chrome140',metafile:true});
+if (Object.values(worker.metafile.outputs).some(output=>output.imports.length) ||
+  Object.keys(worker.metafile.inputs).some(path=>path.startsWith('src/dev/'))) throw new Error('Worker bundle isolation failed');
 const inputs = Object.keys(workspace.metafile.inputs);
 if (inputs.some(path=>path.startsWith('src/dev/'))!==development ||
     !inputs.some(path=>path.startsWith('node_modules/zod/')) ||
