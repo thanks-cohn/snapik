@@ -7,9 +7,13 @@ Snipak is a local-first image capture, collection, composition, editing and expo
 
 **Capture. Create. Convert.**
 
-## Active implementation handoff — product-completion
+## Active implementation handoff — ui-usability-polish
 
-**Start with [CODEX_PRODUCT_COMPLETION.md](CODEX_PRODUCT_COMPLETION.md)**, the current audited work order on `product-completion`. The previous `attempted-one-shot` requests and checkpoints are historical. Continue from the latest branch HEAD and preserve implemented features. Standalone editor and package qualification come first; Chute worker integration and live payments are deferred. The current order includes the updated font entitlement policy (100+ verified free preset font families, new custom imports premium-only; existing projects remain recoverable/exportable), risk register and acceptance gates. These are implementation targets, not claims that every feature is already present.
+**Start with [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md).** This branch continues the verified Snipak 0.2.0 preview at `0c4a0ac`. The focused follow-up addresses the Import Image label, wrapping/folding Premium font import button, and intuitive Delete-key removal of selected editable artwork. The work order is not a claim that these changes are implemented yet.
+
+## Prior implementation handoff — product-completion (reference)
+
+**Start with [CODEX_PRODUCT_COMPLETION.md](CODEX_PRODUCT_COMPLETION.md)**, the preceding audited work order on `product-completion`. The previous `attempted-one-shot` requests and checkpoints are historical. Continue from the latest branch HEAD and preserve implemented features. Standalone editor and package qualification come first; Chute worker integration and live payments are deferred. The current order includes the updated font entitlement policy (100+ verified free preset font families, new custom imports premium-only; existing projects remain recoverable/exportable), risk register and acceptance gates. These are implementation targets, not claims that every feature is already present.
 
 ## Historical implementation handoff — attempted-one-shot
 
