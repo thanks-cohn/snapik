@@ -21,8 +21,14 @@ export function readFontsZip(bytes:Uint8Array) {
   const get32=(offset:number)=>data.getUint32(offset,true);
   const utf8=new TextDecoder('utf-8',{fatal:true});
   let eocd=bytes.length-22;
-  const floor=Math.max(0,eocd-65535);
-  while(eocd>=floor&&(get32(eocd)!==0x06054b50||eocd+22+get16(eocd+20)!==bytes.length)) eocd--;
+  const maxPadding=32;
+  const floor=Math.max(0,eocd-65535-maxPadding);
+  function endRecord(offset:number) {
+    if(get32(offset)!==0x06054b50) return false;
+    const end=offset+22+get16(offset+20),padding=bytes.length-end;
+    return padding>=0&&padding<=maxPadding&&bytes.subarray(end).every(byte=>byte===0);
+  }
+  while(eocd>=floor&&!endRecord(eocd)) eocd--;
   if(eocd<floor) invalid('ZIP directory is missing.');
   const count=get16(eocd+10),central=get32(eocd+16),length=get32(eocd+12);
   if(get16(eocd+4)||get16(eocd+6)||get16(eocd+8)!==count||count>maxEntries||central+length!==eocd) {

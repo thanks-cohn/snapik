@@ -17,7 +17,9 @@ test('offline presets and paid custom font ZIPs use the original face and centra
   assert.ok(candidate);
   const font=candidate.faces[0];
   const bytes=await readFile(root+'/'+font.path);
-  const zipped=zipSync({'Inter.woff2':bytes});
+  const standardZip=zipSync({'Inter.woff2':bytes});
+  const zipped=Buffer.concat([standardZip,Buffer.alloc(24)]);
+  const unsafeTrailer=Buffer.concat([standardZip,Buffer.from([0,1])]);
   const hostile=zipSync({'../Inter.woff2':bytes});
   const browser=await chromium.launch(browserOptions());
   try {
@@ -56,17 +58,47 @@ test('offline presets and paid custom font ZIPs use the original face and centra
     await grant.check();
     await qa.locator('#custom-font-files').setInputFiles({...input,buffer:Buffer.from(hostile)});
     await qa.locator('#status').getByText(/Unsafe or duplicate entry name/).waitFor();
+    await qa.locator('#custom-font-files').setInputFiles({...input,buffer:unsafeTrailer});
+    await qa.locator('#status').getByText(/ZIP directory is missing/).waitFor();
     await qa.locator('#custom-font-files').setInputFiles(input);
     await qa.locator('#status').getByText('Files imported.').waitFor();
     await qa.locator('#fonts').getByText(/Inter.woff2/).waitFor();
-    await grant.uncheck();
     await qa.getByRole('button',{name:'Add text',exact:true}).click();
     await qa.locator('#status').getByText('Saved locally.').waitFor();
     await qa.getByLabel('Font family',{exact:true}).selectOption({label:'Inter.woff2'});
     await qa.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
     await qa.locator('#status').getByText('Saved locally.').waitFor();
+    await grant.uncheck();
+    await qa.locator('#properties textarea').fill('Still editable');
+    await qa.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
+    await qa.locator('#status').getByText('Saved locally.').waitFor();
     await qa.reload();
     await qa.locator('#status').getByText(/Workspace ready/).waitFor();
     await qa.waitForFunction(()=>[...document.fonts].some(face=>face.family.startsWith('snipar-')&&face.status==='loaded'));
+  } finally {await browser.close();}
+});
+
+test('owner ZIP imports all 40 faces and stays available after QA reload',
+  {skip:hasFonts?false:'Requires the generated owner font catalog'},async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await browser.newPage();
+    await page.route('http://localhost:47871/**',async route=>{
+      const name=new URL(route.request().url()).pathname.slice(1)||'index.html';
+      const types={'index.html':'text/html','workspace.js':'text/javascript','boot.js':'text/javascript','style.css':'text/css'};
+      if(!types[name]) return route.abort();
+      return route.fulfill({contentType:types[name],body:await readFile('dist/unpacked-dev/'+name)});
+    });
+    await page.goto('http://localhost:47871/');
+    await page.getByText('Snipak Local QA · Premium testing').click();
+    await page.getByRole('checkbox',{name:'Enable test premium'}).check();
+    const start=performance.now();
+    await page.locator('#custom-font-files').setInputFiles('assets/fonts/google-fonts-final.zip');
+    await page.locator('#status').getByText('Files imported.').waitFor({timeout:45000});
+    assert.equal(await page.locator('#fonts p').count(),40);
+    console.log('Imported 40 owner font faces in '+Math.round(performance.now()-start)+' ms.');
+    await page.reload();
+    await page.locator('#status').getByText(/Workspace ready/).waitFor();
+    assert.equal(await page.locator('#fonts p').count(),40);
   } finally {await browser.close();}
 });

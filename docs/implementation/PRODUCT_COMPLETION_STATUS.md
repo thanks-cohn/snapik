@@ -45,3 +45,14 @@ The manifest and package source version are now 0.2.0. ZIP and storage names ret
 **BLOCKED** for real installed clean/upgrade tests, global capture from another app, consent picker and native image menu. The managed-policy denial leaves Windows, Linux windowing-system differences, protected content and actual screenshot stream redemption unqualified. Verify these using the manual checklist before calling this release-ready.
 
 **DEFERRED** beyond the verified preview. Advanced levels/curves, color temperature and tint controls, clarity/sharpen/noise reduction, destructive document crop and layer merge, richer variable-axis editing and custom font metadata/favorites, keyboard and IME coverage, full project/archive management, broad ICC and high-bit-depth processing, and intensive concurrency, memory and accessibility qualification remain open. The simpler layer presets, selections, batch format export, and local project switching supersede their earlier checkpoint entries. Chutey integration, Stripe activation, a public release, and Chrome Web Store submission remain outside this checkpoint.
+
+## Owner ZIP qualification follow-up
+
+The actual `google-fonts-final.zip` uses 24 zero-padding bytes after its ZIP end record. The importer now permits up to 32 zero trailer bytes, checks the end record and central directory independently, and continues to reject nonzero trailer bytes, unsafe entries, bad CRCs and expansion-limit violations. The Local QA browser test imported all 40 faces from this exact owner LFS archive in 5.6 seconds in one run and verified they persisted after reload. The tests also verify free-mode import denial and that existing custom text remains editable when QA access is disabled. The application prevents adding a custom font to a new composition without a grant.
+
+Final local checks passed with **16 automated tests**, zero vulnerabilities, strict TypeScript, matched deterministic replay, and ZIP file and member parity. The final ZIPs supersede the preceding `0.2.0` checksums.
+
+| Final package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `dist/snipar.zip` | 21,618,352 | `e1d63ba28bffe8d24e71539a61ada57bd65650e667239cb267be4ac5926e79cc` |
+| `dist/snipar-dev.zip` | 21,619,543 | `7ff27ab7b641206187fb6d9a240f887db732664c5bd4670f40be670034a7bc23` |

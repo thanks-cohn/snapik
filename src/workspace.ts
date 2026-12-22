@@ -295,7 +295,7 @@ function properties() {
       labelInput(form,'Font size',layer.fontSize,{min:1,max:512});
       selectInput(form,'Alignment',[['left','Left'],['center','Center'],['right','Right']],layer.align);
       const fonts=state.resources.filter((r):r is Extract<Resource,{kind:'font'}>=>
-        r.kind==='font'&&(state.fonts.includes(r.id)||r.id===layer.font));
+        r.kind==='font'&&(state.fonts.includes(r.id)||state.project.layers.some(item=>item.kind==='text'&&item.font===r.id)));
       labelInput(form,'Weight',layer.weight??400,{min:100,max:900,step:100});
       labelInput(form,'Italic',Boolean(layer.italic));
       labelInput(form,'Letter spacing',layer.spacing??0,{min:-10,max:100});

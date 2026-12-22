@@ -225,6 +225,12 @@ export class Application {
           requireDomain(await this.canImportFonts(),'ENTITLEMENT_REQUIRED','Importing a new custom font requires premium. Bundled presets are free.');
         }
       }
+      if(c.type==='layer.put'&&c.payload.kind==='text'&&c.payload.font) {
+        const font=c.payload.font;
+        const alreadyUsed=before.project.layers.some(layer=>layer.kind==='text'&&layer.font===font);
+        requireDomain(alreadyUsed||await this.canImportFonts(),'ENTITLEMENT_REQUIRED',
+          'Adding a custom font to this composition requires premium. Existing text keeps its font.');
+      }
       const mayListFont=c.type==='resource.deliver'&&before.resources[c.payload.resourceId]?.meta.kind==='font'
         ? await this.canImportFonts() : false;
       if(c.type==='font.importBatch') {
