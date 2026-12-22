@@ -1,2 +1,3 @@
 assets/fonts/google-fonts.zip filter=lfs diff=lfs merge=lfs -text
 assets/fonts/google-fonts-supplement.zip filter=lfs diff=lfs merge=lfs -text
+assets/fonts/google-fonts-expansion.zip filter=lfs diff=lfs merge=lfs -text
