@@ -18,11 +18,13 @@ type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'paylo
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const status = (message:string) => {$('status').textContent=message;};
 let state:Snapshot;
+let projectList:Awaited<ReturnType<typeof app.listProjects>>|undefined;
 let selection:{kind:'layer'|'mask'; id:string}|undefined;
 let previewUrl:string|undefined;
 let busy = false;
 let editor:ReturnType<typeof canvasEditor>|undefined;
 let pendingNotice:string|undefined;
+let draggingLayer:string|undefined;
 let draftLayer:Layer|undefined;
 type Viewport={x:number;y:number;scale:number;width:number;height:number};
 let viewport:Viewport|undefined;
@@ -116,6 +118,7 @@ async function run(task:()=>Promise<void>, message:string|(()=>string)='Saved lo
   status('Working…');
   try {
     await task();
+    projectList=await app.listProjects();
     drawControls();
     await preview();
     status(typeof message==='function'?message():message);
@@ -440,6 +443,12 @@ function properties() {
 }
 function drawControls() {
   const {project}=state;
+  const picker=$<HTMLSelectElement>('project-picker');
+  if(projectList) {
+    picker.replaceChildren(...projectList.projects.map(item=>new Option(item.title,item.id)));
+    picker.value=projectList.selected.id;
+    document.title='Snipak · '+projectList.selected.title;
+  }
   $('empty-workspace').hidden=Boolean(project.layers.length||project.masks.length);
   $('descr').textContent=project.canvas.width+' × '+project.canvas.height+' px · Revision '+state.revision;
   $<HTMLButtonElement>('undo').disabled=!state.undo;
@@ -495,6 +504,20 @@ function drawControls() {
     const name=l.kind==='text'?l.text.trim().slice(0,35)||'Text':l.kind==='drawing'?l.tool[0].toUpperCase()+l.tool.slice(1):'Image';
     const entry=button(name+(l.locked?' · Locked':'')+(l.visible?'':' · Hidden'),()=>showSelection('layer',l.id));
     entry.setAttribute('aria-pressed',String(selection?.id===l.id));
+    entry.draggable=!l.locked;
+    entry.ondragstart=event=>{
+      draggingLayer=l.id;
+      event.dataTransfer?.setData('application/x-snipak-layer',l.id);
+      if(event.dataTransfer) event.dataTransfer.effectAllowed='move';
+    };
+    entry.ondragend=()=>{draggingLayer=undefined;};
+    entry.ondragover=event=>{if(draggingLayer&&draggingLayer!==l.id)event.preventDefault();};
+    entry.ondrop=event=>{
+      if(!draggingLayer||draggingLayer===l.id) return;
+      event.preventDefault();
+      const id=draggingLayer;draggingLayer=undefined;
+      void run(async()=>{await send({type:'layer.placeBefore',payload:{id,before:l.id}});});
+    };
     return entry;
   }));
   $('masks').replaceChildren(...project.masks.map((m,i)=>{
@@ -505,6 +528,34 @@ function drawControls() {
   properties();
   editor?.layout();
 }
+const projectDialog=$<HTMLDialogElement>('project-dialog');
+let renameProject=false;
+function showProjectDialog(rename:boolean) {
+  if(!state||busy) return;
+  renameProject=rename;
+  $('project-dialog-title').textContent=rename?'Rename composition':'New composition';
+  const field=projectDialog.querySelector('input')!;
+  field.value=rename?projectList?.selected.title??'Untitled':'Untitled';
+  projectDialog.showModal();
+  field.select();
+}
+$('new-project').onclick=()=>showProjectDialog(false);
+$('rename-project').onclick=()=>showProjectDialog(true);
+$('cancel-project').onclick=()=>projectDialog.close();
+$<HTMLSelectElement>('project-picker').onchange=event=>{
+  const id=(event.currentTarget as HTMLSelectElement).value;
+  void run(async()=>{await send({type:'project.open',payload:{id}});selection=undefined;editor?.reset();});
+};
+$<HTMLFormElement>('project-form').onsubmit=event=>{
+  event.preventDefault();
+  const title=String(new FormData(event.currentTarget as HTMLFormElement).get('title')??'').trim();
+  if(!title) return;
+  projectDialog.close();
+  void run(async()=>{
+    await send(renameProject?{type:'project.rename',payload:{title}}:{type:'project.create',payload:{id:crypto.randomUUID(),title}});
+    if(!renameProject){selection=undefined;editor?.reset();}
+  });
+};
 function importFiles(files:File[]) {
   if (files.length) void run(async()=>{for (const file of files) await importFile(file,file.name);},'Files imported.');
 }
@@ -824,6 +875,7 @@ runtime?.onMessage?.addListener((message,sender)=>{
 void (async()=>{
   try {
     state=await app.inspect();
+    projectList=await app.listProjects();
     editor=canvasEditor(()=>({project:editableProject(),resources:state.resources,
       selected:selection?.id,pixelTool,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
       add:layer=>void run(async()=>{await send({type:'layer.put',payload:layer});selection={kind:'layer',id:layer.id};}),

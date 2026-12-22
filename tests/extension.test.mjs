@@ -173,3 +173,35 @@ test('premium format batch exposes verified downloads through the consumer dialo
     assert.equal(await page.locator('#export-form [name=mime]').inputValue(),'image/png:lossless');
   } finally {await browser.close();}
 });
+
+test('named compositions retain edits and undo state across switches and reload',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await visitWorkspace(browser,'unpacked');
+    await importFixture(page);
+    const status=page.locator('#status');
+    await page.getByRole('button',{name:'Rename',exact:true}).click();
+    await page.getByLabel('Composition name').fill('First edit');
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await status.getByText('Saved locally.').waitFor();
+    await page.getByRole('button',{name:'New',exact:true}).click();
+    await page.getByLabel('Composition name').fill('Second edit');
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await status.getByText('Saved locally.').waitFor();
+    assert.equal(await page.locator('#layers button').count(),0);
+    await page.getByRole('button',{name:'Add text',exact:true}).click();
+    await status.getByText('Saved locally.').waitFor();
+    const choice=page.getByLabel('Composition',{exact:true});
+    await choice.selectOption({label:'First edit'});
+    await status.getByText('Saved locally.').waitFor();
+    await page.locator('#layers').getByRole('button',{name:'Image',exact:true}).waitFor();
+    await page.reload();
+    await status.getByText(/Workspace ready/).waitFor();
+    await page.locator('#layers').getByRole('button',{name:'Image',exact:true}).waitFor();
+    await choice.selectOption({label:'Second edit'});
+    await status.getByText('Saved locally.').waitFor();
+    await page.locator('#layers').getByRole('button',{name:'Text',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.locator('#layers').getByRole('button',{name:'Text',exact:true}).waitFor({state:'detached'});
+  } finally {await browser.close();}
+});

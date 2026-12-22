@@ -32,3 +32,16 @@ PASS in the 14-case automated suite. Rectangular, elliptical and lasso selection
 Consumer quality tools provide gated PSNR/SSIM, target-size optimization, PNG profile storage/application, and a multi-format download batch. The batch takes a revision snapshot, limits retained encoded results, reports progress, and accepts cancellation before any output is handed to the caller. Automated QA tests check free denial, grant success, PNG/JPEG output and content, metric parity and profile application. Live commerce and long-running multi-project jobs are outside this preview.
 
 The manifest and package source version are now 0.2.0. ZIP and storage names retain compatibility. The first full-font workflow uses Git LFS and a runner-installed Chrome when available, with a Playwright browser fallback. Workflow artifacts carry the audited standard and QA packages and checksums.
+
+## Final local verification checkpoint
+
+**PASS** on Linux Chromium 156.0.8078.79 with Node 24.22.3. The final 15 automated cases passed. `npm audit` reported zero vulnerabilities. Typecheck, deterministic replay against the prior evidence, standard and Local QA package audits, and both ZIP checksums passed. A new browser test creates, names, switches and reloads compositions, then confirms that an individual composition’s undo history survives. New external intake creates a separate composition when the active one contains artwork. Project names and histories share the existing storage identity and revision. The branch includes local font source licenses, reproducible WOFF2 preparation, and workflow artifact uploads.
+
+| Local package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `dist/snipar.zip` | 21,618,086 | `99b83fb1eb8eefb1f44902a2c5c73cfaf8c2bf4dd0b829d7b915955a0c2a29e7` |
+| `dist/snipar-dev.zip` | 21,619,282 | `555e8f6ed9833a2617fe86fb0876673f3b9e1557476836fe9c17f992cf95ed85` |
+
+**BLOCKED** for real installed clean/upgrade tests, global capture from another app, consent picker and native image menu. The managed-policy denial leaves Windows, Linux windowing-system differences, protected content and actual screenshot stream redemption unqualified. Verify these using the manual checklist before calling this release-ready.
+
+**DEFERRED** beyond the verified preview. Advanced levels/curves, color temperature and tint controls, clarity/sharpen/noise reduction, destructive document crop and layer merge, richer variable-axis editing and custom font metadata/favorites, keyboard and IME coverage, full project/archive management, broad ICC and high-bit-depth processing, and intensive concurrency, memory and accessibility qualification remain open. The simpler layer presets, selections, batch format export, and local project switching supersede their earlier checkpoint entries. Chutey integration, Stripe activation, a public release, and Chrome Web Store submission remain outside this checkpoint.

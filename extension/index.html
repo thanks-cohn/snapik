@@ -10,6 +10,10 @@
 <body>
 <header>
   <strong class="brand">Snipak</strong>
+  <div class="project-tools">
+    <label>Composition <select id="project-picker" aria-label="Composition"></select></label>
+    <button id="new-project">New</button><button id="rename-project">Rename</button>
+  </div>
   <nav aria-label="Workspace actions">
     <label class="button">Add image layer<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp"></label>
     <button id="capture">Capture screen</button>
@@ -52,7 +56,7 @@
       <label>Tolerance <input id="fill-tolerance" type="number" min="0" max="255" value="24"></label>
       <label><input id="draw-fill" type="checkbox"> Filled</label>
       <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
-      <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button>
+      <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button><button id="zoom-actual">Actual size</button>
       <button id="pan-mode" aria-pressed="false">Pan</button>
       <button id="selection-crop" disabled>Set canvas to selection</button>
       <button id="canvas-mode" aria-pressed="false">Canvas Size</button>
@@ -105,6 +109,13 @@
   <form><h2 id="direct-text-title">Edit canvas text</h2>
     <label>Text<textarea rows="6" maxlength="4000"></textarea></label>
     <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Apply text</button></div>
+  </form>
+</dialog>
+<dialog id="project-dialog" aria-labelledby="project-dialog-title">
+  <form id="project-form">
+    <h2 id="project-dialog-title">New composition</h2>
+    <label>Composition name<input type="text" name="title" maxlength="100" required></label>
+    <div class="actions"><button type="button" id="cancel-project">Cancel</button><button class="primary">Save</button></div>
   </form>
 </dialog>
 <dialog id="quality-dialog" aria-labelledby="quality-title">

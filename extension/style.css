@@ -61,3 +61,5 @@ small,#status,#export-note{color:var(--muted)}dialog{max-width:min(26rem,95vw);b
 
 #quality-dialog{max-height:90vh;overflow:auto}
 #quality-dialog fieldset{border:1px solid var(--line);border-radius:.4rem}
+
+.project-tools{display:flex;gap:.4rem;align-items:end}.project-tools select{max-width:13rem}

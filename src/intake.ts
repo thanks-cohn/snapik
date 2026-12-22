@@ -19,8 +19,11 @@ export async function ingest(data:string,name:string,read:()=>Promise<Snapshot>,
   const slot = workspaceSlots.find(slot=>!state.inbox[slot]);
   if (slot) await send({type:'resource.deliver',payload:{resourceId:asset.id,destination:'workspace-inbox',
     placement:slot,focus:'background',replace:false}});
-  if(placement==='background'&&(state.project.layers.length||state.project.masks.length)) return {};
   const id=crypto.randomUUID();
-  await send({type:'layer.placeImage',payload:{resourceId:asset.id,id,emptyOnly:placement==='background'}});
+  if(placement==='background'&&(state.project.layers.length||state.project.masks.length)) {
+    await send({type:'project.create',payload:{id:crypto.randomUUID(),title:name.slice(0,100),image:{id,resourceId:asset.id}}});
+  } else {
+    await send({type:'layer.placeImage',payload:{resourceId:asset.id,id,emptyOnly:placement==='background'}});
+  }
   return {layerId:id};
 }

@@ -12,11 +12,14 @@ type Value = {resourceId?:string; resourceIds?:string[]; delivery?:Delivery; out
 type Success = {apiVersion:1; ok:true; commandId:string; revision:number; value:Value};
 export type Result = Success | {apiVersion:1; ok:false; commandId:string; error:{code:string; message:string}};
 type Receipt = {fingerprint:string; result:Success; operation:Command['type']};
+type SavedProject={title:string;project:Project;undo:Project[];redo:Project[]};
 export type State = {
   schemaVersion:1; revision:number; project:Project; resources:Record<string,Stored>;
   inbox:Record<string,string>; fonts:string[]; undo:Project[]; redo:Project[];
   receipts:Record<string,Receipt>;
   qualityProfiles?:Record<string,QualityProfile>;
+  document?:{id:string;title:string};
+  additionalProjects?:Record<string,SavedProject>;
 };
 export const initialState = ():State => ({
   schemaVersion:1,revision:0,project:{schemaVersion:1,canvas:{width:1000,height:700},background:'#ffffff',
@@ -55,7 +58,7 @@ export const workspaceDestinations = (slots:readonly string[]):Destination[] => 
 }];
 const capabilities = {
   'resource.import':'intake','font.importBatch':'custom-fonts','font.remove':'custom-fonts','resource.deliver':'intake','inbox.clear':'intake',
-  'canvas.set':'edit','canvas.bounds':'edit','layer.put':'edit','layer.placeImage':'edit','layer.reorder':'edit','layer.remove':'edit','layer.move':'edit',
+  'project.create':'edit','project.open':'edit','project.rename':'edit','canvas.set':'edit','canvas.bounds':'edit','layer.put':'edit','layer.placeImage':'edit','layer.reorder':'edit','layer.placeBefore':'edit','layer.remove':'edit','layer.move':'edit',
   'redaction.put':'edit','redaction.remove':'edit','history.undo':'edit','history.redo':'edit',
   'backup.restore':'backup','export.render':'standard-export','resource.original':'intake',
   'image.inspect':'intake','image.analyze':'intake','image.compare':'standard-export',
@@ -78,6 +81,11 @@ export class Application {
   discover() {
     return {apiVersion:1,operations:operationCatalog,formats:this.media.formats??[],
       destinations:[...this.destinations.values()].map(({id,kind,placements})=>({id,kind,placements}))};
+  }
+  async listProjects() {
+    const s=await this.storage.read();
+    const selected=s.document??{id:'workspace',title:'Untitled'};
+    return {selected,projects:[selected,...Object.entries(s.additionalProjects??{}).map(([id,record])=>({id,title:record.title}))]};
   }
   async inspect() {
     const s = await this.storage.read();
@@ -256,6 +264,36 @@ export class Application {
           'RESOURCE_LIMIT','The local resource budget is full. Back up before moving to a new profile.');
         const value:Value = {};
         switch (c.type) {
+          case 'project.create':
+          case 'project.open': {
+            const id=c.payload.id;
+            const current=s.document??{id:'workspace',title:'Untitled'};
+            const others=s.additionalProjects??={};
+            if(c.type==='project.open'&&id===current.id) break;
+            const saved=others[id];
+            requireDomain(c.type==='project.open'?saved:!saved&&id!==current.id,
+              'PROJECT_UNAVAILABLE','That composition is unavailable or its ID already exists.');
+            requireDomain(c.type==='project.open'||Object.keys(others).length<23,
+              'RESOURCE_LIMIT','The local composition budget is full. Back up projects before starting a new browser profile.');
+            others[current.id]={title:current.title,project:s.project,undo:s.undo,redo:s.redo};
+            if(c.type==='project.open') {
+              delete others[id];
+              s.document={id,title:saved.title};
+              s.project=saved.project;
+              s.undo=saved.undo;
+              s.redo=saved.redo;
+            } else {
+              const blank=initialState().project;
+              s.document={id,title:c.payload.title};
+              s.project=c.payload.image?placeImage(blank,s.resources,c.payload.image):blank;
+              s.undo=c.payload.image?[blank]:[];
+              s.redo=[];
+            }
+            break;
+          }
+          case 'project.rename':
+            s.document={id:s.document?.id??'workspace',title:c.payload.title};
+            break;
           case 'quality.profile.create':
             s.qualityProfiles ??= {};
             requireDomain(!s.qualityProfiles[c.payload.id],'PROFILE_EXISTS','Choose a different profile ID.');
@@ -270,7 +308,8 @@ export class Application {
           case 'font.remove': {
             const id=c.payload.id;
             requireDomain(s.fonts.includes(id),'MISSING_RESOURCE','Choose a custom font in the library.');
-            requireDomain(![s.project,...s.undo,...s.redo].some(project=>project.layers.some(layer=>
+            const saved=Object.values(s.additionalProjects??{}).flatMap(project=>[project.project,...project.undo,...project.redo]);
+            requireDomain(![s.project,...s.undo,...s.redo,...saved].some(project=>project.layers.some(layer=>
               layer.kind==='text'&&layer.font===id)),'FONT_IN_USE','This font is referenced by the project or its undo history.');
             s.fonts=s.fonts.filter(font=>font!==id);
             break;

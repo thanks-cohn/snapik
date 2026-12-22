@@ -349,7 +349,14 @@ export function canvasEditor(get:()=>View) {
   window.addEventListener('blur',()=>{space=false;action=undefined;get().draft();outline();});
   document.querySelector<HTMLButtonElement>('#zoom-in')!.onclick=()=>zoom(viewZoom*1.25);
   document.querySelector<HTMLButtonElement>('#zoom-out')!.onclick=()=>zoom(viewZoom/1.25);
-  document.querySelector<HTMLButtonElement>('#zoom-reset')!.onclick=()=>{if(!action){viewZoom=1;offset={x:0,y:0};layout();}};
+  const reset=()=>{if(!action){viewZoom=1;offset={x:0,y:0};region=undefined;layout();}};
+  document.querySelector<HTMLButtonElement>('#zoom-reset')!.onclick=reset;
+  document.querySelector<HTMLButtonElement>('#zoom-actual')!.onclick=()=>{
+    if(action) return;
+    viewZoom/=scale;
+    offset={x:0,y:0};
+    layout();
+  };
   panButton.onclick=()=>{
     panMode=!panMode;
     panButton.setAttribute('aria-pressed',String(panMode));
@@ -379,5 +386,5 @@ export function canvasEditor(get:()=>View) {
     stage.focus();
   };
   new ResizeObserver(layout).observe(stage);
-  return {layout,textFocus:(id?:string)=>{sideFocus=id;outline();}};
+  return {layout,reset,textFocus:(id?:string)=>{sideFocus=id;outline();}};
 }

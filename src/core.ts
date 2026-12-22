@@ -49,6 +49,16 @@ export function edit(project:Project, command:Command):Project {
       requireDomain(existing && !existing.locked,'LAYER_UNAVAILABLE','Select an unlocked layer.');
       return {...project,layers:project.layers.filter(l => l.id !== command.payload.id)};
     }
+    case 'layer.placeBefore': {
+      const selected=project.layers.find(layer=>layer.id===command.payload.id);
+      requireDomain(selected&&!selected.locked,'LAYER_UNAVAILABLE','Select an unlocked layer.');
+      if(command.payload.id===command.payload.before) return project;
+      const layers=project.layers.filter(layer=>layer.id!==selected.id);
+      const anchor=layers.findIndex(layer=>layer.id===command.payload.before);
+      requireDomain(anchor>=0,'LAYER_UNAVAILABLE','The target layer no longer exists.');
+      layers.splice(anchor+1,0,selected);
+      return {...project,layers};
+    }
     case 'layer.reorder': {
       const layers=[...project.layers];
       const from=layers.findIndex(layer=>layer.id===command.payload.id);

@@ -68,6 +68,10 @@ export const command = z.discriminatedUnion('type', [
     data:stored.shape.data,name:z.string().min(1).max(100)
   })).min(1).max(64)})),
   op('font.remove',z.strictObject({id:digest})),
+  op('project.create',z.strictObject({id,title:z.string().trim().min(1).max(100),
+    image:z.strictObject({resourceId:digest,id}).optional()})),
+  op('project.open',z.strictObject({id})),
+  op('project.rename',z.strictObject({title:z.string().trim().min(1).max(100)})),
   op('resource.import',z.strictObject({data:stored.shape.data, name:z.string().max(100)})),
   op('resource.deliver',z.strictObject({resourceId:digest, destination:id, placement:id,
     focus:z.enum(['foreground','background','open-if-absent']), replace:z.boolean().default(false)})),
@@ -76,6 +80,7 @@ export const command = z.discriminatedUnion('type', [
   op('canvas.set',z.strictObject({size:dimensions, background:color.nullable()})),
   op('layer.put',layer),
   op('layer.placeImage',z.strictObject({resourceId:digest,id,emptyOnly:z.boolean().optional()})),
+  op('layer.placeBefore',z.strictObject({id,before:id})),
   op('layer.reorder',z.strictObject({id,target:z.enum(['front','back','forward','backward'])})),
   op('layer.remove',z.strictObject({id})),
   op('layer.move',z.strictObject({id, direction:z.union([z.literal(-1),z.literal(1)])})),
