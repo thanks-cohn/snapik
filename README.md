@@ -44,3 +44,5 @@ Proposed decisions must be validated by technical spikes and recorded before imp
 ## Working implementation on attempted-one-shot
 
 This branch includes a local MV3 workspace, a versioned command SDK, a browser-based agent harness and an image-quality engine. See the [user guide](docs/implementation/USER_GUIDE.md), [developer workflow](docs/implementation/DEVELOPER_GUIDE.md), [API reference](docs/implementation/API.md) and [implementation status](IMPLEMENTATION_STATUS.md) for verified coverage and remaining work. The design documents above describe the broader product target.
+
+For ready-to-load builds, local premium testing and the manual verification checklist, see [Chrome Developer Mode test guide](docs/implementation/MANUAL_TESTING.md).

@@ -1,10 +1,12 @@
 import {Application, workspaceDestinations} from './application.js';
-import {browserMedia, browserQuality, canvas, encode, decode} from './browser-media.js';
-import {maxBytes, maxPixels, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
+import {browserMedia, browserQuality, encode, decode} from './browser-media.js';
+import {maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
+import {captureFrame} from './capture.js';
 import {IndexedStore} from './indexed-store.js';
+import {mountWorkspaceTools,workspacePolicy} from './workspace-profile.js';
 
 const slots = ['slot-a','slot-b'];
-const app = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),undefined,browserQuality);
+const app = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),workspacePolicy,browserQuality);
 type Snapshot = Awaited<ReturnType<typeof app.inspect>>;
 type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'payload'> : never : never;
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
@@ -390,38 +392,10 @@ $<HTMLFormElement>('export-form').onsubmit=event=>{
   },()=>resultMessage);
 };
 $('capture').onclick=()=>void run(async()=>{
-  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Screen capture is unavailable. Import or paste an image.');
-  let stream:MediaStream|undefined;
-  const video=document.createElement('video');
-  try {
-    stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false});
-    video.srcObject=stream;
-    video.muted=true;
-    const playing=video.play();
-    let timeout:ReturnType<typeof setTimeout>|undefined;
-    try {
-      await Promise.race([playing,new Promise<never>((_,reject)=>{
-        timeout=setTimeout(()=>reject(new Error('No capture frame arrived. Try again or import a file.')),5000);
-      })]);
-    } finally {clearTimeout(timeout);}
-    if (video.videoWidth*video.videoHeight>maxPixels || !video.videoWidth || !video.videoHeight) {
-      throw new Error('Capture dimensions are unsupported. Choose a smaller window.');
-    }
-    const frame=canvas(video.videoWidth,video.videoHeight);
-    frame.getContext('2d')?.drawImage(video,0,0);
-    for (const track of stream.getTracks()) track.stop();
-    const image=await new Promise<Blob|null>(resolve=>frame.toBlob(resolve,'image/png'));
-    if (!image) throw new Error('The frame could not be encoded.');
-    await importFile(image,'Screen capture');
-  } catch (error) {
-    if (error instanceof DOMException && error.name==='NotAllowedError') throw new Error('Capture cancelled or permission denied. You can import or paste an image.');
-    throw error;
-  } finally {
-    stream?.getTracks().forEach(track=>track.stop());
-    video.srcObject=null;
-  }
+  await importFile(await captureFrame(),'Screen capture');
 },'Captured one frame and stopped sharing.');
 void (async()=>{
-  try {state=await app.inspect();drawControls();await preview();status('Workspace ready. Drop, paste or import an image.');}
+  try {state=await app.inspect();drawControls();await preview();status('Workspace ready. Drop, paste or import an image.');
+    mountWorkspaceTools(app,async()=>{state=await app.inspect();drawControls();});}
   catch {status('Local workspace could not be opened. Check browser storage and refresh.');}
 })();

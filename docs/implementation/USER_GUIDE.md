@@ -2,7 +2,7 @@
 
 ## Install locally
 
-With Node 24, run `npm ci` and `npm run package` from the checkout. In Chrome or Chromium, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select `dist/unpacked`. Open Snipar through its toolbar action. The ZIP is a verified archive of the same unpacked files. Installation requires a profile that permits unpacked extensions.
+With Node 24, run `npm ci` and `npm run package` from the checkout. In Chrome or Chromium, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select `dist/unpacked`. Open Snipar through its toolbar action. The ZIP is a verified archive of the same unpacked files. Installation requires a profile that permits unpacked extensions. For the separate premium-testing build, setup steps and verification checklist, see [Chrome Developer Mode test guide](MANUAL_TESTING.md).
 
 ## Compose and inspect
 

@@ -2,6 +2,12 @@
 
 Implementation started from `60c071d` on `attempted-one-shot`. This branch provides a functional local-first editing workspace and a browser-based programmatic path. The design documents and acceptance matrix remain the broader target. Shipping or sales readiness still requires separate qualification.
 
+## Developer Mode build follow-up
+
+The standard and Local QA variants are built and packaged separately. The QA variant uses an opt-in, session-local entitlement fixture in the existing policy and a panel for running the implemented premium commands. The standard bundle excludes the fixture and panel. The toolbar uses Chrome runtime contexts to open or focus the workspace without added permissions. Capture waits for the first presented frame and stops all sharing tracks before encoding and importing the PNG.
+
+Six automated tests passed in Chromium 156.0.8078.79 and Node 24.22.3. They include packaged workspace editing, standard/QA isolation, session-grant denial and acceptance, fidelity and optimization, profile save and reload, mocked picker cancellation and track cleanup, and toolbar API calls using a test double. Both ZIP audits passed. An unpacked installation attempt returned Chrome’s administrator-policy denial. The automated checks did not exercise real toolbar events or the system picker. See the [Chrome Developer Mode test guide](docs/implementation/MANUAL_TESTING.md) for the manual checklist.
+
 ## Delivered
 
 - Typed command and resource schemas, discoverable in-process API, a pure reducer, IndexedDB compare-and-set transactions, durable mutation receipts, sanitized events and validated backup restore. Workspace and alternative synthetic destination use the same resource delivery contract.

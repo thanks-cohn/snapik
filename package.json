@@ -7,9 +7,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node tools/build.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
+    "build:dev": "node tools/build.mjs development",
+    "test": "npm run build && npm run build:dev && node --test tests/*.test.mjs",
     "harness": "node tools/harness.mjs",
-    "package": "npm run build && node tools/package.mjs"
+    "package": "npm run build && node tools/package.mjs",
+    "package:dev": "npm run build:dev && node tools/package.mjs development"
   },
   "dependencies": {"zod": "4.3.6"},
   "devDependencies": {"esbuild": "0.25.12", "playwright-core": "1.58.2", "typescript": "5.9.3"}

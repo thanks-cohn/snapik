@@ -1,17 +1,48 @@
 import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {z} from 'zod';
 
-await mkdir('dist/unpacked',{recursive:true});
-for (const file of ['manifest.json','index.html','style.css','worker.js']) {
-  await copyFile('extension/'+file,'dist/unpacked/'+file);
+const profile = process.argv[2] ?? 'standard';
+if (!['standard','development'].includes(profile) || process.argv.length>3) throw new Error('Unknown build profile');
+const development = profile==='development';
+const outdir = development ? 'dist/unpacked-dev' : 'dist/unpacked';
+const developmentModule = fileURLToPath(new URL('../src/dev/workspace-profile.ts',import.meta.url));
+await mkdir(outdir,{recursive:true});
+for (const file of ['index.html','style.css','worker.js']) {
+  await copyFile('extension/'+file,outdir+'/'+file);
 }
-await writeFile('dist/unpacked/THIRD_PARTY.txt','Zod 4.3.6 (MIT)\n\n'+await readFile('node_modules/zod/LICENSE','utf8'));
-await build({entryPoints:['src/workspace.ts'],outdir:'dist/unpacked',bundle:true,minify:true,format:'esm',target:'chrome140'});
-await build({entryPoints:['src/contracts.ts','src/application.ts','src/browser-media.ts','src/indexed-store.ts','src/policy.ts'],
-  outdir:'dist/sdk',bundle:true,splitting:true,format:'esm',target:'es2022'});
-const contracts = await import('../dist/sdk/contracts.js');
-for (const name of ['command','archive','project','resource']) {
-  const schema = z.toJSONSchema(contracts[name]);
-  await writeFile('dist/sdk/'+name+'.schema.json',JSON.stringify(schema,null,2)+'\n');
+const manifest = JSON.parse(await readFile('extension/manifest.json','utf8'));
+if (development) {
+  manifest.name = 'Snipar Local QA';
+  manifest.description = 'Development build with offline premium test controls.';
+  manifest.action.default_title = 'Open Snipar Local QA';
+  manifest.version_name = manifest.version+' Local QA';
+}
+await writeFile(outdir+'/manifest.json',JSON.stringify(manifest,null,2)+'\n');
+const dependency = JSON.parse(await readFile('node_modules/zod/package.json','utf8'));
+await writeFile(outdir+'/THIRD_PARTY.txt','Zod '+dependency.version+' (MIT)\n\n'+await readFile('node_modules/zod/LICENSE','utf8'));
+const workspace = await build({entryPoints:['src/workspace.ts'],outdir,bundle:true,minify:true,format:'esm',target:'chrome140',
+  metafile:true,plugins:development ? [{
+    name:'local-qa-profile',
+    setup(builder) {
+      builder.onResolve({filter:/^\.\/workspace-profile\.js$/},args=>
+        resolve(args.importer)===resolve('src/workspace.ts') ? {path:developmentModule} : undefined);
+    }
+  }] : []});
+const inputs = Object.keys(workspace.metafile.inputs);
+if (inputs.some(path=>path.startsWith('src/dev/'))!==development ||
+    !inputs.some(path=>path.startsWith('node_modules/zod/')) ||
+    Object.values(workspace.metafile.outputs).some(output=>output.imports.length>0)) {
+  throw new Error('Workspace bundle violates profile or dependency isolation.');
+}
+if (!development) {
+  await build({entryPoints:['src/contracts.ts','src/application.ts','src/browser-media.ts','src/indexed-store.ts','src/policy.ts'],
+    outdir:'dist/sdk',bundle:true,splitting:true,format:'esm',target:'es2022'});
+  const contracts = await import('../dist/sdk/contracts.js');
+  for (const name of ['command','archive','project','resource']) {
+    const schema = z.toJSONSchema(contracts[name]);
+    await writeFile('dist/sdk/'+name+'.schema.json',JSON.stringify(schema,null,2)+'\n');
+  }
 }
