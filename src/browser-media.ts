@@ -82,18 +82,19 @@ function context(canvas:HTMLCanvasElement) {
   requireDomain(result,'RENDER_UNAVAILABLE','Canvas2D is unavailable.');
   return result;
 }
+export type PaintView={x:number;y:number;scale:number};
 export async function paint(target:HTMLCanvasElement,project:Project,resources:State['resources'],
-  fit:'contain'|'stretch'='contain',matte:string|null=null,signal?:AbortSignal,resampling:'smooth'|'nearest'='smooth') {
+  fit:'contain'|'stretch'='contain',matte:string|null=null,signal?:AbortSignal,resampling:'smooth'|'nearest'='smooth',view?:PaintView) {
   const ctx = context(target);
   ctx.imageSmoothingEnabled=resampling==='smooth';
   ctx.imageSmoothingQuality='high';
   const {width,height} = project.canvas;
   const ratioX = target.width/width;
   const ratioY = target.height/height;
-  const scaleX = fit === 'contain' ? Math.min(ratioX,ratioY) : ratioX;
-  const scaleY = fit === 'contain' ? scaleX : ratioY;
-  const x = (target.width-width*scaleX)/2;
-  const y = (target.height-height*scaleY)/2;
+  const scaleX = view?.scale ?? (fit === 'contain' ? Math.min(ratioX,ratioY) : ratioX);
+  const scaleY = view?.scale ?? (fit === 'contain' ? scaleX : ratioY);
+  const x = view?.x ?? (target.width-width*scaleX)/2;
+  const y = view?.y ?? (target.height-height*scaleY)/2;
   ctx.clearRect(0,0,target.width,target.height);
   if (matte) {
     ctx.fillStyle=matte;
@@ -103,9 +104,7 @@ export async function paint(target:HTMLCanvasElement,project:Project,resources:S
   try {
     ctx.translate(x,y);
     ctx.scale(scaleX,scaleY);
-    ctx.beginPath();
-    ctx.rect(0,0,width,height);
-    ctx.clip();
+    if(!view){ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();}
     if (project.background) {
       ctx.fillStyle=project.background;
       ctx.fillRect(0,0,width,height);

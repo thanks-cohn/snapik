@@ -36,7 +36,7 @@ test('QA package requires an opt-in and reaches premium operations through the d
   try {
     const page=await visitWorkspace(browser,'unpacked-dev');
     await importFixture(page);
-    await page.getByText('Snipar Local QA · Premium testing').click();
+    await page.getByText('Snipak Local QA · Premium testing').click();
     const panel=page.locator('#local-premium-tools');
     const result=panel.getByRole('status',{name:'Command result'});
     const operation=panel.getByLabel('Operation');
@@ -79,7 +79,7 @@ test('QA package requires an opt-in and reaches premium operations through the d
     assert.equal((await read(/"qualityProfile"/)).value.qualityProfile.options.mime,'image/png');
     await page.reload();
     await page.getByRole('status').getByText(/Workspace ready/).waitFor();
-    await page.getByText('Snipar Local QA · Premium testing').click();
+    await page.getByText('Snipak Local QA · Premium testing').click();
     assert.equal(await grant.isChecked(),false);
     await choose('quality.profile.apply','local-png');
     await run();
@@ -131,7 +131,7 @@ async function visitWorkspace(browser,dir) {
   page.setDefaultTimeout(8000);
   await page.route('http://localhost:47832/**',async route=>{
     const file=new URL(route.request().url()).pathname.slice(1)||'index.html';
-    const types={'index.html':'text/html','workspace.js':'text/javascript','style.css':'text/css'};
+    const types={'index.html':'text/html','workspace.js':'text/javascript','boot.js':'text/javascript','style.css':'text/css'};
     if(!types[file]) return route.abort();
     return route.fulfill({contentType:types[file],body:await readFile('dist/'+dir+'/'+file)});
   });

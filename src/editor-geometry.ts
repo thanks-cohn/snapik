@@ -62,3 +62,42 @@ export function crop(layer:Extract<Layer,{kind:'image'}>,size:Size,edge:Edge,del
   return {...layer,crop,rect:resized(layer,-width/2+(left-sourceLeft)*sx,
     -width/2+(right-sourceLeft)*sx,-height/2+(top-sourceTop)*sy,-height/2+(bottom-sourceTop)*sy)};
 }
+
+export function layerBounds(layer:Layer):Bounds {
+  const c=center(layer.rect);
+  const {x:dx,y:dy}=rotate({x:layer.rect.width/2,y:layer.rect.height/2},layer.rotation);
+  const {x:ex,y:ey}=rotate({x:layer.rect.width/2,y:-layer.rect.height/2},layer.rotation);
+  const rx=Math.max(Math.abs(dx),Math.abs(ex)),ry=Math.max(Math.abs(dy),Math.abs(ey));
+  return {x:c.x-rx,y:c.y-ry,width:rx*2,height:ry*2};
+}
+export function enclosing(bounds:Bounds[]):Bounds|undefined {
+  if(!bounds.length) return;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const r of bounds) {
+    left=Math.min(left,r.x);top=Math.min(top,r.y);
+    right=Math.max(right,r.x+r.width);bottom=Math.max(bottom,r.y+r.height);
+  }
+  const x=Math.floor(left+1e-9),y=Math.floor(top+1e-9);
+  return {x,y,width:Math.max(1,Math.ceil(right-1e-9)-x),height:Math.max(1,Math.ceil(bottom-1e-9)-y)};
+}
+export function canvasResize(size:Size,edge:Edge,delta:Point,aspect:boolean):Bounds {
+  let right=size.width,bottom=size.height,left=0,top=0;
+  if(edge.x<0) left=Math.min(right-1,Math.round(delta.x));
+  if(edge.x>0) right=Math.max(1,right+Math.round(delta.x));
+  if(edge.y<0) top=Math.min(bottom-1,Math.round(delta.y));
+  if(edge.y>0) bottom=Math.max(1,bottom+Math.round(delta.y));
+  if(aspect) {
+    const w=right-left,h=bottom-top;
+    const byWidth=edge.x!==0&&(edge.y===0||Math.abs(w/size.width-1)>=Math.abs(h/size.height-1));
+    if(byWidth) {
+      const next=Math.max(1,Math.round(w*size.height/size.width));
+      if(edge.y<0) top=bottom-next;
+      else bottom=top+next;
+    } else {
+      const next=Math.max(1,Math.round(h*size.width/size.height));
+      if(edge.x<0) left=right-next;
+      else right=left+next;
+    }
+  }
+  return {x:left,y:top,width:right-left,height:bottom-top};
+}

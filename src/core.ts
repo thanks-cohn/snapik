@@ -1,4 +1,4 @@
-import {canonical, type Command, type Project, type Stored} from './contracts.js';
+import {canonical,maxPixels,rect, type Command, type Project, type Stored} from './contracts.js';
 
 export class Rejected extends Error {
   constructor(readonly code:string, message:string) { super(message); }
@@ -22,6 +22,17 @@ export function validateReferences(project:Project, resources:Record<string,Stor
 }
 export function edit(project:Project, command:Command):Project {
   switch (command.type) {
+    case 'canvas.bounds': {
+      const {size,x,y}=command.payload;
+      requireDomain(size.width*size.height<=maxPixels,'RESOURCE_LIMIT','This canvas exceeds the local pixel budget.');
+      const shift=(item:{rect:Project['layers'][number]['rect']})=>{
+        const bounds={...item.rect,x:item.rect.x-x,y:item.rect.y-y};
+        requireDomain(rect.safeParse(bounds).success,'INVALID_BOUNDS','The canvas move would put an object outside the supported coordinate range.');
+        return bounds;
+      };
+      return {...project,canvas:size,background:command.payload.background===undefined?project.background:command.payload.background,layers:project.layers.map(layer=>({...layer,rect:shift(layer)})),
+        masks:project.masks.map(mask=>({...mask,rect:shift(mask)}))};
+    }
     case 'canvas.set': return {...project, canvas:command.payload.size,background:command.payload.background};
     case 'layer.put': {
       const next = command.payload;

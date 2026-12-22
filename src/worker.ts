@@ -33,14 +33,14 @@ async function openWorkspace(notice?:IntakeNotice) {
 }
 
 chrome.action.onClicked.addListener(()=>{
-  openingWorkspace ??= openWorkspace().catch(error=>console.error('Could not open Snipar workspace',error))
+  openingWorkspace ??= openWorkspace().catch(error=>console.error('Could not open Snipak workspace',error))
     .finally(()=>{openingWorkspace=undefined;});
 });
 
 chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
-    chrome.contextMenus.create({id:menuId,title:'Send image to Snipar',contexts:['image']},()=>{
-      if (chrome.runtime.lastError) console.error('Could not register Snipar image menu',chrome.runtime.lastError.message);
+    chrome.contextMenus.create({id:menuId,title:'Send image to Snipak',contexts:['image']},()=>{
+      if (chrome.runtime.lastError) console.error('Could not register Snipak image menu',chrome.runtime.lastError.message);
     });
   });
 });
@@ -77,5 +77,5 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
   intakeQueue=intakeQueue.then(async()=>{
     if (openingWorkspace) await openingWorkspace;
     await openWorkspace(await sendImage(await work));
-  }).catch(()=>console.error('Could not show Snipar image intake result'));
+  }).catch(()=>console.error('Could not show Snipak image intake result'));
 });

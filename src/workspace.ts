@@ -2,6 +2,7 @@ import {Application, workspaceDestinations} from './application.js';
 import {browserMedia, browserQuality, canvas, paint, encode, decode} from './browser-media.js';
 import {maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
 import {ingest,workspaceSlots} from './intake.js';
+import {enclosing,layerBounds} from './editor-geometry.js';
 import {canvasEditor} from './canvas-editor.js';
 import {captureFrame} from './capture.js';
 import {IndexedStore} from './indexed-store.js';
@@ -20,30 +21,37 @@ let busy = false;
 let editor:ReturnType<typeof canvasEditor>|undefined;
 let pendingNotice:string|undefined;
 let draftLayer:Layer|undefined;
-let draftRunning=false;
+type Viewport={x:number;y:number;scale:number;width:number;height:number};
+let viewport:Viewport|undefined;
+let redraw=false,painting=false;
 let sourceCache:{revision:number;resources:Promise<Record<string,Awaited<ReturnType<typeof app.backup>>['resources'][number]>>}|undefined;
 
 function drawDraft(layer?:Layer) {
   draftLayer=layer;
-  const visible=$<HTMLCanvasElement>('draft-preview');
-  if (!layer) {visible.hidden=true;sourceCache=undefined;}
-  if (!layer||draftRunning) return;
-  draftRunning=true;
+  if(!layer) $('draft-preview').hidden=true;
+  schedulePaint();
+}
+function schedulePaint() {
+  redraw=true;
+  if(painting) return;
+  painting=true;
   requestAnimationFrame(async()=>{
-    const next=draftLayer;
-    const snapshot=state;
+    redraw=false;
+    const next=draftLayer,view=viewport,snapshot=state;
+    const visible=$<HTMLCanvasElement>(view?'pasteboard':'draft-preview');
     try {
-      if (!next) return;
+      if ((!next&&!view)||!snapshot) return;
       if (sourceCache?.revision!==snapshot.revision) {
         sourceCache={revision:snapshot.revision,resources:app.backup().then(archive=>
           Object.fromEntries(archive.resources.map(resource=>[resource.meta.id,resource])))};
       }
-      const {width,height}=snapshot.project.canvas;
-      const scale=Math.min(1,1250/Math.max(width,height));
-      const temp=canvas(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
-      const project={...snapshot.project,layers:snapshot.project.layers.map(item=>item.id===next.id?next:item)};
-      await paint(temp,project,await sourceCache.resources);
-      if (draftLayer&&state===snapshot) {
+      const size=view??snapshot.project.canvas;
+      const ratio=Math.min(window.devicePixelRatio||1,1500/Math.max(size.width,size.height));
+      const temp=canvas(Math.max(1,Math.round(size.width*ratio)),Math.max(1,Math.round(size.height*ratio)));
+      const project=next?{...snapshot.project,layers:snapshot.project.layers.map(item=>item.id===next.id?next:item)}:snapshot.project;
+      await paint(temp,project,await sourceCache.resources,'contain',null,undefined,'smooth',
+        view?{x:view.x*ratio,y:view.y*ratio,scale:view.scale*ratio}:undefined);
+      if(viewport===view&&state===snapshot&&draftLayer===next) {
         visible.width=temp.width;
         visible.height=temp.height;
         visible.getContext('2d')?.drawImage(temp,0,0);
@@ -53,17 +61,26 @@ function drawDraft(layer?:Layer) {
       visible.hidden=true;
       sourceCache=undefined;
     } finally {
-      draftRunning=false;
-      if (draftLayer&&draftLayer!==next) drawDraft(draftLayer);
+      painting=false;
+      if(redraw) schedulePaint();
     }
   });
 }
 
+function resizeCanvas(bounds:Layer['rect'],background?:string|null) {
+  if(bounds.x===0&&bounds.y===0&&bounds.width===state.project.canvas.width&&bounds.height===state.project.canvas.height&&
+    (background===undefined||background===state.project.background)) return;
+  void run(async()=>{
+    await send({type:'canvas.bounds',payload:{size:{width:bounds.width,height:bounds.height},
+      x:bounds.x,y:bounds.y,background}});
+  },state.project.masks.length?'Canvas resized. Review redaction coverage before sharing.':'Saved locally.');
+}
+
 const intakeNotices:Record<string,string> = {
-  sent:'Image sent to Snipar. Find the original in Local images and in the first available inbox slot.',
-  unavailable:'Snipar could not read the original image from this page. Download it yourself, then import the file.',
-  unsupported:'Snipar could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
-  'save-failed':'Snipar could not complete image intake. Check Local images before retrying or import a saved file.'
+  sent:'Image sent to Snipak. Find the original in Local images and in the first available inbox slot.',
+  unavailable:'Snipak could not read the original image from this page. Download it yourself, then import the file.',
+  unsupported:'Snipak could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
+  'save-failed':'Snipak could not complete image intake. Check Local images before retrying or import a saved file.'
 };
 function handleNotice(notice:string) {
   if (!Object.hasOwn(intakeNotices,notice)) return;
@@ -338,6 +355,21 @@ $<HTMLInputElement>('files').onchange=event=>{
   importFiles(Array.from(input.files??[]));
   input.value='';
 };
+$('canvas-fit-layers').onclick=()=>{
+  if(!state||busy) return;
+  const {layers,masks}=state.project;
+  const bounds=enclosing([...layers.filter(layer=>layer.visible).map(layerBounds),...masks.map(mask=>mask.rect)]);
+  if(bounds) resizeCanvas(bounds);
+  else status('Add a visible layer before fitting the canvas.');
+};
+$('canvas-fit-image').onclick=()=>{
+  if(!state||busy) return;
+  const image=state.project.layers.find(layer=>layer.id===selection?.id&&selection.kind==='layer'&&layer.kind==='image');
+  if(image) {
+    const bounds=enclosing([layerBounds(image)]);
+    if(bounds) resizeCanvas(bounds);
+  } else status('Select an image layer before fitting the canvas.');
+};
 document.addEventListener('paste',event=>{
   if ((event.target as Element|null)?.closest('input,textarea,[contenteditable]')) return;
   const clipboard=event.clipboardData;
@@ -379,9 +411,14 @@ $('redo').onclick=()=>void run(async()=>{await send({type:'history.redo',payload
 $('refresh').onclick=()=>void run(async()=>{state=await app.inspect();},'Workspace refreshed.');
 $<HTMLFormElement>('canvas-form').onsubmit=event=>{
   event.preventDefault();
+  if(!state||busy) return;
   const values=new FormData(event.currentTarget as HTMLFormElement);
-  void run(async()=>{await send({type:'canvas.set',payload:{size:{width:Number(values.get('width')),height:Number(values.get('height'))},
-    background:values.has('transparent')?null:String(values.get('background'))}});});
+  const width=Number(values.get('width')),height=Number(values.get('height'));
+  const anchor=values.get('anchor');
+  const factor=anchor==='center'?.5:anchor==='bottom-right'?1:0;
+  resizeCanvas({width,height,x:Math.round((state.project.canvas.width-width)*factor),
+    y:Math.round((state.project.canvas.height-height)*factor)},
+    values.has('transparent')?null:String(values.get('background')));
 };
 $('backup').onclick=()=>{
   if (!confirm('Editable backups include original images and fonts, even behind redactions. Save this backup?')) return;
@@ -472,7 +509,8 @@ void (async()=>{
   try {
     state=await app.inspect();
     editor=canvasEditor(()=>({project:state.project,resources:state.resources,
-      selected:selection?.kind==='layer'?selection.id:undefined,busy:()=>busy,
+      selected:selection?.kind==='layer'?selection.id:undefined,busy:()=>busy,resizeCanvas,
+      viewport:next=>{viewport=next;$('pasteboard').hidden=!next;schedulePaint();},
       select:id=>{selection=id?{kind:'layer',id}:undefined;drawControls();},
       commit:(layer,previous)=>void run(async()=>{
         if (state.project.layers.find(item=>item.id===previous.id)!==previous) {
@@ -489,7 +527,7 @@ void (async()=>{
       history.replaceState(null,'',location.pathname+location.search);
     } else showNotice();
   } catch(error) {
-    console.error('Snipar workspace startup failed',error);
+    console.error('Snipak workspace startup failed',error);
     status('Local workspace could not be opened. Check browser storage, refresh, and verify you loaded dist/unpacked or dist/unpacked-dev.');
   }
 })();

@@ -1,8 +1,11 @@
-import {clamp,center,contains,crop,move,resize,turn,type Point,type Edge,type Size} from './editor-geometry.js';
+import {clamp,center,contains,crop,canvasResize,enclosing,layerBounds,move,resize,turn,type Point,type Edge,type Size} from './editor-geometry.js';
 import type {Layer,Project,Resource} from './contracts.js';
 
+type Bounds=Layer['rect'];
 type View = {
   project:Project; resources:Resource[]; selected:string|undefined;
+  viewport(view:{x:number;y:number;scale:number;width:number;height:number}|undefined):void;
+  resizeCanvas(bounds:Bounds):void;
   select(id?:string):void; commit(layer:Layer,previous:Layer):void; draft(layer?:Layer):void; busy():boolean;
 };
 
@@ -20,6 +23,11 @@ export function canvasEditor(get:()=>View) {
   const overlay=document.querySelector<SVGSVGElement>('#selection-overlay')!;
   const scaleLabel=document.querySelector<HTMLOutputElement>('#zoom-level')!;
   const cropButton=document.querySelector<HTMLButtonElement>('#crop-mode')!;
+  const documentButton=document.querySelector<HTMLButtonElement>('#canvas-mode')!;
+  const outside=document.querySelector<HTMLInputElement>('#show-outside')!;
+  const live=document.querySelector<HTMLOutputElement>('#canvas-size-live')!;
+  const aspect=document.querySelector<HTMLInputElement>('#canvas-aspect')!;
+  let canvasMode=false;
   const panButton=document.querySelector<HTMLButtonElement>('#pan-mode')!;
   const dialog=document.querySelector<HTMLDialogElement>('#direct-text')!;
   const text=dialog.querySelector('textarea')!;
@@ -28,8 +36,12 @@ export function canvasEditor(get:()=>View) {
   let cropId:string|undefined,panMode=false,space=false;
   let lastTextTap:{id:string;time:number;point:Point}|undefined;
   type Edit={id:number;start:Point;screen:Point;layer:Layer;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
-  let action:Edit|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
-  const pick=(point:Point)=>[...get().project.layers].reverse().find(layer=>layer.visible&&contains(layer,point));
+  let action:Edit|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
+  const pick=(point:Point)=>{
+    const {canvas,layers}=get().project;
+    if(!outside.checked&&(point.x<0||point.y<0||point.x>canvas.width||point.y>canvas.height)) return;
+    return [...layers].reverse().find(layer=>layer.visible&&contains(layer,point));
+  };
   const selected=()=>get().project.layers.find(layer=>layer.id===get().selected);
   const at=(x:number,y:number)=>{
     const origin=board.getBoundingClientRect();
@@ -48,14 +60,32 @@ export function canvasEditor(get:()=>View) {
       top:((stage.clientHeight-h)/2+offset.y)+'px'});
     overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
     scaleLabel.value=Math.round(viewZoom*100)+'%';
+    stage.classList.toggle('show-exterior',outside.checked);
+    get().viewport(outside.checked?{x:(stage.clientWidth-w)/2+offset.x,y:(stage.clientHeight-h)/2+offset.y,
+      scale,width:stage.clientWidth,height:stage.clientHeight}:undefined);
     outline();
   }
   function outline() {
-    const layer=action&&action.mode!=='pan'?action.draft??action.layer:selected();
+    const layer=action&&'layer' in action?action.draft??action.layer:selected();
     if (cropId && (layer?.id!==cropId || layer.locked || !layer.visible)) cropId=undefined;
     cropButton.disabled=layer?.kind!=='image'||layer.locked||!layer.visible;
     cropButton.setAttribute('aria-pressed',String(Boolean(cropId)));
     overlay.replaceChildren();
+    documentButton.setAttribute('aria-pressed',String(canvasMode));
+    live.value='';
+    if(canvasMode) {
+      const bounds=action?.mode==='canvas'&&action.draft?action.draft:{x:0,y:0,...get().project.canvas};
+      const {x,y,width,height}=bounds;
+      live.value=width+' × '+height+' px';
+      overlay.append(svg('rect',{x,y,width,height,class:'editor-canvas-bounds','vector-effect':'non-scaling-stroke'}));
+      for(const edge of [...edges,...cropEdges]) {
+        const handle=svg('circle',{cx:x+width*(edge.x+1)/2,cy:y+height*(edge.y+1)/2,
+          r:7/scale,class:'editor-handle editor-canvas-handle'});
+        handle.dataset.editorHandle='canvas';handle.dataset.x=String(edge.x);handle.dataset.y=String(edge.y);
+        overlay.append(handle);
+      }
+      return;
+    }
     if(!layer?.visible) return;
     const {width,height}=layer.rect;
     const c=center(layer.rect);
@@ -116,7 +146,11 @@ export function canvasEditor(get:()=>View) {
     const screen={x:event.clientX,y:event.clientY};
     stage.focus({preventScroll:true});
     if (space||panMode||event.button===1) action={id:event.pointerId,screen,mode:'pan',offset};
-    else {
+    else if(canvasMode) {
+      const data=(event.target as SVGElement).dataset;
+      if(data.editorHandle!=='canvas') return;
+      action={mode:'canvas',id:event.pointerId,screen,edge:{x:Number(data.x),y:Number(data.y)} as Edge,size:get().project.canvas};
+    } else {
       const start=at(screen.x,screen.y);
       const handle=(event.target as SVGElement).dataset.editorHandle;
       const layer=handle?selected():pick(start);
@@ -140,6 +174,11 @@ export function canvasEditor(get:()=>View) {
       return;
     }
     if (!action.draft && Math.hypot(x,y)<3) return;
+    if(action.mode==='canvas') {
+      action.draft=canvasResize(action.size,action.edge,{x:x/scale,y:y/scale},event.shiftKey||aspect.checked);
+      outline();
+      return;
+    }
     const point=at(event.clientX,event.clientY);
     const delta={x:point.x-action.start.x,y:point.y-action.start.y};
     const {layer,edge,size}=action;
@@ -155,7 +194,8 @@ export function canvasEditor(get:()=>View) {
     const previous=action;
     action=undefined;
     get().draft();
-    if (commit&&previous.mode!=='pan'&&previous.draft&&
+    if(commit&&previous.mode==='canvas'&&previous.draft) get().resizeCanvas(previous.draft);
+    if (commit&&'layer' in previous&&previous.draft&&
       JSON.stringify(previous.draft)!==JSON.stringify(previous.layer)) get().commit(previous.draft,previous.layer);
     if (commit&&previous.mode==='move'&&!previous.draft&&previous.layer.kind==='text') {
       const {clientX:x,clientY:y,timeStamp:time}=event;
@@ -180,7 +220,7 @@ export function canvasEditor(get:()=>View) {
   },{passive:false});
   stage.addEventListener('keydown',event=>{
     if (event.code==='Space') {space=true;event.preventDefault();return;}
-    if (event.key==='Escape') {action=undefined;cropId=undefined;get().draft();get().select();return;}
+    if (event.key==='Escape') {action=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
     if (event.key==='Enter') {startText(selected());return;}
     const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}};
     const direction=directions[event.key];
@@ -206,7 +246,22 @@ export function canvasEditor(get:()=>View) {
     panButton.setAttribute('aria-pressed',String(panMode));
     stage.focus();
   };
+  outside.onchange=layout;
+  documentButton.onclick=()=>{canvasMode=!canvasMode;cropId=undefined;outline();stage.focus();};
+  document.querySelector<HTMLButtonElement>('#fit-all')!.onclick=()=>{
+    if(action) return;
+    const p=get().project;
+    outside.checked=true;
+    const bounds=enclosing([{x:0,y:0,...p.canvas},...p.layers.filter(layer=>layer.visible).map(layerBounds)]);
+    if(!bounds) return;
+    const available={width:Math.max(1,stage.clientWidth-84),height:Math.max(1,stage.clientHeight-84)};
+    const target=Math.min(available.width/bounds.width,available.height/bounds.height);
+    viewZoom=target/Math.min(available.width/p.canvas.width,available.height/p.canvas.height);
+    offset={x:(p.canvas.width/2-bounds.x-bounds.width/2)*target,y:(p.canvas.height/2-bounds.y-bounds.height/2)*target};
+    layout();
+  };
   cropButton.onclick=()=>{
+    canvasMode=false;
     const layer=selected();
     cropId=cropId?undefined:layer?.id;
     outline();

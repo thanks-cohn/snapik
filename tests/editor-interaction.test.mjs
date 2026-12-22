@@ -17,7 +17,7 @@ async function open(browser,init) {
       return route.fulfill({contentType:'image/png',body:data});
     }
     if(name==='invalid.png') return route.fulfill({body:'not an image'});
-    const formats={'index.html':'text/html','workspace.js':'text/javascript','style.css':'text/css'};
+    const formats={'index.html':'text/html','workspace.js':'text/javascript','boot.js':'text/javascript','style.css':'text/css'};
     if(!formats[name]) return route.abort();
     return route.fulfill({contentType:formats[name],body:await readFile('dist/unpacked/'+name)});
   });
@@ -176,11 +176,11 @@ test('native image menu adapter imports original bytes and reports denied and ma
     });
     await page.addScriptTag({content:await readFile('dist/unpacked/worker.js','utf8')});
     const registration=await page.evaluate(()=>{window.menuTest.listeners.install();return window.menuTest.item;});
-    assert.deepEqual(registration,{id:'send-image-to-snipar',title:'Send image to Snipar',contexts:['image']});
+    assert.deepEqual(registration,{id:'send-image-to-snipar',title:'Send image to Snipak',contexts:['image']});
     const click=path=>page.evaluate(path=>window.menuTest.listeners.menu({
       menuItemId:'send-image-to-snipar',srcUrl:location.origin+path,frameId:5},{id:7}),path);
     await click('/fixture.png');
-    await page.locator('#status').getByText(/Image sent to Snipar/).waitFor();
+    await page.locator('#status').getByText(/Image sent to Snipak/).waitFor();
     await page.getByText(/Image 1 · 4 × 4/).waitFor();
     await page.getByText(/Slot 1 · Ready/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.menuTest.requests[0].target),{tabId:7,frameIds:[5]});
@@ -193,5 +193,44 @@ test('native image menu adapter imports original bytes and reports denied and ma
     await click('/invalid.png');
     await page.locator('#status').getByText(/could not identify/).waitFor();
     assert.equal(await page.getByText(/Image 2 ·/).count(),0);
+  } finally {await browser.close();}
+});
+
+test('outside artwork stays selectable and canvas top-left expansion is transactional',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser);
+    await page.locator('#files').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:fixture()});
+    await page.locator('#status').getByText('Files imported.').waitFor();
+    const layers=page.locator('#layers');
+    const edit=page.locator('#properties');
+    await layers.getByRole('button',{name:'Image',exact:true}).click();
+    await edit.getByLabel('X',{exact:true}).fill('-5');
+    await edit.getByRole('button',{name:'Apply changes'}).click();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    await page.getByRole('button',{name:'Fit all layers'}).click();
+    const board=await page.locator('#artboard').boundingBox();
+    const scale=board.width/4;
+    const outside={x:board.x-3*scale,y:board.y+scale};
+    await page.mouse.click(outside.x,outside.y);
+    assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'-5');
+    await page.getByRole('button',{name:'Canvas Size'}).click();
+    const corner=middle(await page.locator('[data-editor-handle=canvas][data-x="-1"][data-y="-1"]').boundingBox());
+    await drag(page,corner,{x:corner.x-scale,y:corner.y-scale});
+    await page.locator('#descr').getByText(/5 × 5/).waitFor();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'-4');
+    await page.keyboard.press('Control+z');
+    await page.locator('#descr').getByText(/4 × 4/).waitFor();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'-5');
+    await page.getByRole('button',{name:'Fit canvas to layers'}).click();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'0');
+    await page.reload();
+    await page.locator('#status').getByText(/Workspace ready/).waitFor();
+    await page.locator('#descr').getByText(/4 × 4/).waitFor();
+    await layers.getByRole('button',{name:'Image',exact:true}).click();
+    assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'0');
   } finally {await browser.close();}
 });

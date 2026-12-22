@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Snipar</title>
+<title>Snipak</title>
 <link rel="stylesheet" href="style.css">
-<script type="module" src="workspace.js"></script>
+
 </head>
 <body>
 <header>
-  <strong class="brand">Snipar</strong>
+  <strong class="brand">Snipak</strong>
   <nav aria-label="Workspace actions">
     <label class="button">Import files<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,.ttf,.otf,.woff,.woff2"></label>
     <button id="capture">Capture screen</button>
@@ -40,14 +40,19 @@
       <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
       <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button>
       <button id="pan-mode" aria-pressed="false">Pan</button>
+      <button id="canvas-mode" aria-pressed="false">Canvas Size</button>
+      <button id="fit-all">Fit all layers</button>
       <button id="crop-mode" aria-pressed="false" disabled>Crop image</button>
     </div>
     <div id="drop" tabindex="0" aria-label="Canvas" aria-describedby="canvas-help">
+      <canvas id="pasteboard" aria-hidden="true"></canvas>
       <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
         <canvas id="draft-preview" hidden aria-hidden="true"></canvas>
         <svg id="selection-overlay" aria-hidden="true"></svg>
       </div>
     </div>
+    <label class="outside-control"><input id="show-outside" type="checkbox" checked> Show outside canvas</label>
+    <output id="canvas-size-live" aria-live="polite"></output>
     <small id="canvas-help">Drag layers or handles. Double-click text to edit. Hold Space to pan. Shift snaps rotation.</small>
     <p id="status" role="status" aria-live="polite">Opening local workspace… If this persists, load dist/unpacked or dist/unpacked-dev in Chrome, then check the extension errors.</p>
   </section>
@@ -58,8 +63,11 @@
       <label>Height<input name="height" type="number" min="1" required></label></div>
       <label>Background<input name="background" type="color"></label>
       <label><input type="checkbox" name="transparent"> Transparent</label>
+      <label>Anchor<select name="anchor"><option value="top-left">Top left</option><option value="center">Center</option><option value="bottom-right">Bottom right</option></select></label>
+      <label><input id="canvas-aspect" type="checkbox"> Keep aspect while dragging</label>
       <button>Apply canvas</button>
     </form>
+    <div class="actions"><button id="canvas-fit-layers">Fit canvas to layers</button><button id="canvas-fit-image">Fit canvas to image</button></div>
     <h2>Selection</h2>
     <div id="properties">Select a layer or redaction.</div>
   </aside>
@@ -91,5 +99,7 @@
     <div class="actions"><button type="button" id="close-export">Close</button><button class="primary">Download</button></div>
   </form>
 </dialog>
+<script src="boot.js"></script>
+<script type="module" src="workspace.js"></script>
 </body>
 </html>

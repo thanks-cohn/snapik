@@ -1,23 +1,26 @@
-import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile,mkdtemp,rename,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {z} from 'zod';
+import {audit} from './assets.mjs';
 
 const profile = process.argv[2] ?? 'standard';
 if (!['standard','development'].includes(profile) || process.argv.length>3) throw new Error('Unknown build profile');
 const development = profile==='development';
-const outdir = development ? 'dist/unpacked-dev' : 'dist/unpacked';
+const destination = development ? 'dist/unpacked-dev' : 'dist/unpacked';
+await mkdir('dist',{recursive:true});
+const outdir = await mkdtemp('dist/.extension-');
+try {
 const developmentModule = fileURLToPath(new URL('../src/dev/workspace-profile.ts',import.meta.url));
-await mkdir(outdir,{recursive:true});
-for (const file of ['index.html','style.css']) {
+for (const file of ['index.html','style.css','boot.js']) {
   await copyFile('extension/'+file,outdir+'/'+file);
 }
 const manifest = JSON.parse(await readFile('extension/manifest.json','utf8'));
 if (development) {
-  manifest.name = 'Snipar Local QA';
+  manifest.name = 'Snipak Local QA';
   manifest.description = 'Development build with offline premium test controls.';
-  manifest.action.default_title = 'Open Snipar Local QA';
+  manifest.action.default_title = 'Open Snipak Local QA';
   manifest.version_name = manifest.version+' Local QA';
 }
 await writeFile(outdir+'/manifest.json',JSON.stringify(manifest,null,2)+'\n');
@@ -40,6 +43,22 @@ if (inputs.some(path=>path.startsWith('src/dev/'))!==development ||
     Object.values(workspace.metafile.outputs).some(output=>output.imports.length>0)) {
   throw new Error('Workspace bundle violates profile or dependency isolation.');
 }
+const records=await audit(outdir,profile);
+const previous=outdir+'-previous';
+let replaced=false;
+try {
+  await rename(destination,previous);
+  replaced=true;
+} catch(error) {
+  if (error.code!=='ENOENT') throw error;
+}
+try {await rename(outdir,destination);}
+catch(error) {
+  if(replaced) await rename(previous,destination);
+  throw error;
+}
+if(replaced) await rm(previous,{recursive:true,force:true});
+await writeFile(destination+'.inventory.json',JSON.stringify(records,null,2)+'\n');
 if (!development) {
   await build({entryPoints:['src/contracts.ts','src/application.ts','src/browser-media.ts','src/indexed-store.ts','src/policy.ts'],
     outdir:'dist/sdk',bundle:true,splitting:true,format:'esm',target:'es2022'});
@@ -49,3 +68,5 @@ if (!development) {
     await writeFile('dist/sdk/'+name+'.schema.json',JSON.stringify(schema,null,2)+'\n');
   }
 }
+
+} finally {await rm(outdir,{recursive:true,force:true});}

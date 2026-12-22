@@ -33,3 +33,11 @@ small,#status,#export-note{color:var(--muted)}dialog{max-width:min(26rem,95vw);b
 @media(max-width:550px){main{display:flex;flex-direction:column}.stage{order:-1}#drop{height:50vh}}
 
 #asset-details{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;border:1px solid var(--line);padding:.6rem;border-radius:.4rem}
+
+#pasteboard{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#artboard{outline:1px solid #8091bd}
+#drop.show-exterior{background:var(--base)}
+#drop.show-exterior #preview,#drop.show-exterior #draft-preview{visibility:hidden}
+.editor-canvas-bounds{fill:none;stroke:#007f96;stroke-width:3px}
+.editor-canvas-handle{fill:#6ff4ff;stroke:#143a59}
+.outside-control{margin-right:1rem}

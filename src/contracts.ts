@@ -55,6 +55,7 @@ export const command = z.discriminatedUnion('type', [
   op('resource.deliver',z.strictObject({resourceId:digest, destination:id, placement:id,
     focus:z.enum(['foreground','background','open-if-absent']), replace:z.boolean().default(false)})),
   op('inbox.clear',z.strictObject({slot:id})),
+  op('canvas.bounds',z.strictObject({size:dimensions,background:color.nullable().optional(),x:z.int().min(-65536).max(65536),y:z.int().min(-65536).max(65536)})),
   op('canvas.set',z.strictObject({size:dimensions, background:color.nullable()})),
   op('layer.put',layer),
   op('layer.remove',z.strictObject({id})),

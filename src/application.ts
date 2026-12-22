@@ -55,7 +55,7 @@ export const workspaceDestinations = (slots:readonly string[]):Destination[] => 
 }];
 const capabilities = {
   'resource.import':'intake','resource.deliver':'intake','inbox.clear':'intake',
-  'canvas.set':'edit','layer.put':'edit','layer.remove':'edit','layer.move':'edit',
+  'canvas.set':'edit','canvas.bounds':'edit','layer.put':'edit','layer.remove':'edit','layer.move':'edit',
   'redaction.put':'edit','redaction.remove':'edit','history.undo':'edit','history.redo':'edit',
   'backup.restore':'backup','export.render':'standard-export','resource.original':'intake',
   'image.inspect':'intake','image.analyze':'intake','image.compare':'standard-export',
