@@ -18,6 +18,7 @@
     <button id="backup">Back up</button>
     <label class="button">Restore<input id="restore" type="file" accept=".json,application/json"></label>
     <button id="copy-image">Copy image</button>
+    <button id="quality-tools">Quality tools</button>
     <button id="export" class="primary">Export</button>
   </nav>
 </header>
@@ -40,16 +41,20 @@
     <div class="stage-bar"><span id="descr"></span><button id="refresh">Refresh</button></div>
     <div class="actions editor-tools" aria-label="Canvas tools">
       <label>Tool <select id="editor-tool">
-        <option value="move">Move</option><option value="brush">Brush</option><option value="pencil">Pencil</option>
+        <option value="move">Move</option>
+        <option value="rectangle-select">Rectangular selection</option><option value="ellipse-select">Elliptical selection</option>
+        <option value="lasso-select">Lasso selection</option><option value="eyedropper">Eyedropper</option><option value="fill">Fill bucket</option><option value="brush">Brush</option><option value="pencil">Pencil</option>
         <option value="highlight">Highlight</option><option value="eraser">Eraser</option><option value="line">Line</option>
         <option value="arrow">Arrow</option><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option>
       </select></label>
       <label>Color <input id="draw-color" type="color" value="#6350df"></label>
       <label>Width <input id="draw-width" type="number" min="1" max="128" value="5"></label>
+      <label>Tolerance <input id="fill-tolerance" type="number" min="0" max="255" value="24"></label>
       <label><input id="draw-fill" type="checkbox"> Filled</label>
       <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
       <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button>
       <button id="pan-mode" aria-pressed="false">Pan</button>
+      <button id="selection-crop" disabled>Set canvas to selection</button>
       <button id="canvas-mode" aria-pressed="false">Canvas Size</button>
       <button id="fit-all">Fit all layers</button>
       <button id="crop-mode" aria-pressed="false" disabled>Crop image</button>
@@ -60,6 +65,11 @@
       <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
         <canvas id="draft-preview" hidden aria-hidden="true"></canvas>
         <svg id="selection-overlay" aria-hidden="true"></svg>
+    <div id="empty-workspace" hidden class="empty-workspace">
+      <strong>Start with an image</strong>
+      <p>Choose Add image layer, paste or drop an image, or capture your screen.</p>
+    </div>
+
       </div>
     </div>
     <label class="outside-control"><input id="show-outside" type="checkbox" checked> Show outside canvas</label>
@@ -95,6 +105,26 @@
   <form><h2 id="direct-text-title">Edit canvas text</h2>
     <label>Text<textarea rows="6" maxlength="4000"></textarea></label>
     <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Apply text</button></div>
+  </form>
+</dialog>
+<dialog id="quality-dialog" aria-labelledby="quality-title">
+  <form id="quality-form">
+    <h2 id="quality-title">Quality tools · Premium</h2>
+    <label>Source for comparison<select name="source"></select></label>
+    <button type="button" id="quality-compare">Compare PSNR and SSIM</button>
+    <label>Target size in KiB<input type="number" min="1" max="49152" value="256" name="target"></label>
+    <button type="button" id="quality-optimize">Optimize to target size</button>
+    <fieldset><legend>Export a format batch</legend>
+      <label><input name="batch" type="checkbox" value="image/png" checked> PNG</label>
+      <label><input name="batch" type="checkbox" value="image/jpeg" checked> JPEG</label>
+      <label><input name="batch" type="checkbox" value="image/webp"> WebP</label>
+      <button type="button" id="quality-batch">Prepare batch</button>
+    </fieldset>
+    <label>Profile ID<input name="profile" value="canvas-png" maxlength="80"></label>
+    <div class="actions"><button type="button" id="quality-save">Save PNG profile</button><button type="button" id="quality-apply">Open profile in Export</button></div>
+    <p id="quality-status" role="status"></p>
+    <div id="quality-results" class="actions"></div>
+    <div class="actions"><button type="button" id="quality-cancel" disabled>Cancel job</button><button type="button" id="quality-close">Close</button></div>
   </form>
 </dialog>
 <dialog id="export-dialog">

@@ -92,6 +92,7 @@ export const command = z.discriminatedUnion('type', [
     fidelity:z.boolean().default(false)
   })),
   op('export.estimate',exportOptions),
+  op('export.batch',z.strictObject({outputs:z.array(exportOptions).min(2).max(8)})),
   op('export.optimize',z.strictObject({
     base:exportOptions.omit({mime:true,quality:true,encoding:true}), candidates:z.array(candidate).min(1).max(24),
     objective:z.enum(['smallest','highest-fidelity']), fidelity,

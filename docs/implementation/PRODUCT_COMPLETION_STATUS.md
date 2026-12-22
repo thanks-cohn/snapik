@@ -24,3 +24,11 @@ Four LFS source archives were retrieved after initializing LFS locally. Local `g
 1. On an authorized Chrome profile, load the package from the built directory and verify fresh and upgrade retention. Check shortcut assignment at `chrome://extensions/shortcuts`, the global key while an unrelated window has focus, approval/cancellation, the browser sharing indicator clearing, and the real menu and image origin failures.
 2. Exercise multiplatform viewport, masks, copy/export, Unicode/IME, custom fonts and storage recovery using the [manual testing guide](MANUAL_TESTING.md). Measure cold startup and peak memory on an 8 GB-class machine with the full font catalog.
 3. Continue from the latest pushed `product-completion` commit. Finish the deferred editor/consumer jobs and deep qualification in the work order before requesting distribution approval. Keep Chutey, Stripe and Web Store submission deferred.
+
+## Selection and consumer quality checkpoint
+
+PASS in the 14-case automated suite. Rectangular, elliptical and lasso selections are view state. A selection can constrain a composited-color flood fill or supply the bounds for a document resize. The fill produces a separate transparent image layer from a bounded 4-megapixel canvas. The test checks an exported fill pixel, the untouched corner of the ellipse, the untouched background, and document bounds after fitting to the selection. The eyedropper samples the flattened current canvas. Neither selection guides nor UI handles are rasterized.
+
+Consumer quality tools provide gated PSNR/SSIM, target-size optimization, PNG profile storage/application, and a multi-format download batch. The batch takes a revision snapshot, limits retained encoded results, reports progress, and accepts cancellation before any output is handed to the caller. Automated QA tests check free denial, grant success, PNG/JPEG output and content, metric parity and profile application. Live commerce and long-running multi-project jobs are outside this preview.
+
+The manifest and package source version are now 0.2.0. ZIP and storage names retain compatibility. The first full-font workflow uses Git LFS and a runner-installed Chrome when available, with a Playwright browser fallback. Workflow artifacts carry the audited standard and QA packages and checksums.

@@ -1,3 +1,4 @@
+import {flood,selectionMask,type PixelPoint,type Region} from './pixel-tools.js';
 import {readFontsZip} from './font-zip.js';
 import {presetFamilies} from './preset-catalog.js';
 import {Application, workspaceDestinations} from './application.js';
@@ -439,6 +440,7 @@ function properties() {
 }
 function drawControls() {
   const {project}=state;
+  $('empty-workspace').hidden=Boolean(project.layers.length||project.masks.length);
   $('descr').textContent=project.canvas.width+' × '+project.canvas.height+' px · Revision '+state.revision;
   $<HTMLButtonElement>('undo').disabled=!state.undo;
   $<HTMLButtonElement>('redo').disabled=!state.redo;
@@ -618,6 +620,23 @@ $('export').onclick=()=>{
   metadata.options[1].disabled=masked;
   $('export-note').textContent=masked?'PNG preserves opaque block coverage. Verify where the blocks land before sharing.':
     'JPEG uses a white matte unless you select a color.';
+  if(appliedProfile) {
+    const profile=appliedProfile;
+    appliedProfile=undefined;
+    const set=(name:string,value:string)=>{const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement;field.value=value;};
+    const mode=profile.mime+':'+(profile.encoding??(profile.mime==='image/png'?'lossless':'lossy'));
+    if([...format.options].some(option=>option.value===mode)) set('mime',mode);
+    if(!masked) set('metadata',profile.metadata);
+    if(profile.metadataSourceId&&[...sources.options].some(option=>option.value===profile.metadataSourceId)) {
+      sources.value=profile.metadataSourceId;
+    }
+    const useMatte=form.elements.namedItem('useMatte') as HTMLInputElement;
+    useMatte.checked=Boolean(profile.matte);
+    if(profile.matte) set('matte',profile.matte);
+    set('resolution','custom');
+    set('width',String(profile.size.width));set('height',String(profile.size.height));
+    set('quality',String(profile.quality*100));set('fit',profile.fit);set('resampling',profile.resampling);
+  }
   dialog.showModal();
 };
 const applyResolution=()=>{
@@ -658,6 +677,84 @@ $<HTMLFormElement>('export-form').onsubmit=event=>{
     $('asset-details').hidden=false;
   },()=>resultMessage);
 };
+const qualityDialog=$<HTMLDialogElement>('quality-dialog');
+const qualityForm=$<HTMLFormElement>('quality-form');
+const qualityStatus=(value:string)=>{$('quality-status').textContent=value;};
+let qualityJob:AbortController|undefined;
+let appliedProfile:ExportOptions|undefined;
+$('quality-tools').onclick=()=>{
+  if(!state||busy) return;
+  const field=qualityForm.elements.namedItem('source') as HTMLSelectElement;
+  field.replaceChildren(...state.resources.filter(resource=>resource.kind==='image')
+    .map((resource,index)=>new Option('Image '+(index+1)+' · '+resource.size.width+' × '+resource.size.height,resource.id)));
+  $('quality-results').replaceChildren();
+  qualityStatus('Local QA can enable test access. Standard export remains free.');
+  qualityDialog.showModal();
+};
+$('quality-close').onclick=()=>{qualityJob?.abort();qualityDialog.close();};
+qualityDialog.oncancel=()=>qualityJob?.abort();
+$('quality-cancel').onclick=()=>qualityJob?.abort();
+qualityForm.onsubmit=event=>event.preventDefault();
+function qualityAction(kind:'compare'|'optimize'|'batch'|'save'|'apply') {
+  if(qualityJob||busy) return;
+  const data=new FormData(qualityForm);
+  const controller=new AbortController();
+  qualityJob=controller;
+  $<HTMLButtonElement>('quality-cancel').disabled=false;
+  $('quality-results').replaceChildren();
+  qualityStatus('Working locally…');
+  void (async()=>{
+    try {
+      const snapshot=await app.inspect();
+      const base={size:snapshot.project.canvas,resampling:'smooth',colorProfile:'srgb',metadata:'strip',
+        matte:null,fit:'contain'} as const;
+      const png={...base,mime:'image/png',encoding:'lossless',quality:1} as const;
+      const sourceId=String(data.get('source')??'');
+      const profile=String(data.get('profile')).trim();
+      const inputs:Record<typeof kind,Intent>={
+        compare:{type:'image.compare',payload:{sourceId,target:{export:png},fidelity:true}},
+        optimize:{type:'export.optimize',payload:{base,objective:'highest-fidelity',fidelity:{metric:'ssim',minimum:.6},
+          byteBudget:Number(data.get('target'))*1024,candidates:snapshot.project.masks.length?
+            [{mime:'image/png',quality:1,encoding:'lossless'}]:[{mime:'image/png',quality:1,encoding:'lossless'},
+              ...(['image/jpeg','image/webp'] as const).flatMap(mime=>[.9,.75,.55,.35].map(quality=>({
+                mime,quality,encoding:'lossy' as const
+              })))]}},
+        batch:{type:'export.batch',payload:{outputs:data.getAll('batch').map(value=>value==='image/png'?png:
+          {...base,mime:value==='image/jpeg'?'image/jpeg':'image/webp',quality:.9,encoding:'lossy'})}},
+        save:{type:'quality.profile.create',payload:{id:profile,name:profile,profileVersion:1,options:png}},
+        apply:{type:'quality.profile.apply',payload:{id:profile}}
+      };
+      if(kind==='compare'&&!sourceId) throw new Error('Import an image of the same dimensions before comparing.');
+      if(kind==='batch'&&(data.getAll('batch').length<2||snapshot.project.masks.length)) {
+        throw new Error('Choose at least two formats. Secure redaction permits PNG only.');
+      }
+      const result=await app.dispatch({...inputs[kind],apiVersion:1,commandId:crypto.randomUUID(),
+        expectedRevision:snapshot.revision},controller.signal,progress=>{
+        qualityStatus('Rendered '+progress.done+' of '+progress.total+' outputs…');
+      });
+      if(!result.ok) throw new Error(result.error.message);
+      const {comparison,output,outputs,qualityProfile}=result.value;
+      if(comparison) {
+        qualityStatus('PSNR '+(comparison.identical?'∞':comparison.psnr?.toFixed(2)??'—')+' dB · SSIM '+comparison.ssim?.toFixed(4));
+      } else if(output||outputs) {
+        qualityStatus('Ready to download.');
+        for(const item of outputs??[output!]) {
+          $('quality-results').append(button(item.mime.split('/')[1].toUpperCase()+' · '+item.bytes.length.toLocaleString()+' B',
+            ()=>download(blob(item),'snipak.'+item.mime.split('/')[1])));
+        }
+      } else if(qualityProfile&&kind==='apply') {
+        appliedProfile=qualityProfile.options;qualityDialog.close();$('export').click();
+      } else {
+        state=await app.inspect();
+        drawControls();
+        qualityStatus('Profile saved.');
+      }
+    } catch(error) {qualityStatus(error instanceof Error?error.message:'Quality tool failed.');}
+    finally {qualityJob=undefined;$<HTMLButtonElement>('quality-cancel').disabled=true;}
+  })();
+}
+for(const kind of ['compare','optimize','batch','save','apply'] as const) $('quality-'+kind).onclick=()=>qualityAction(kind);
+
 $('copy-image').onclick=()=>{
   if(!state||busy) return;
   if(state.project.masks.length&&!confirm('Copy the current flattened redacted preview? Review the mask coverage before sharing.')) return;
@@ -674,6 +771,38 @@ $('copy-image').onclick=()=>{
 $('capture').onclick=()=>void run(async()=>{
   await importFile(await captureFrame(),'Screen capture');
 },'Captured one frame and stopped sharing.');
+function pixelTool(tool:'eyedropper'|'fill',point:PixelPoint,region?:Region) {
+  void run(async()=>{
+    const {width,height}=state.project.canvas;
+    const x=Math.floor(point.x),y=Math.floor(point.y);
+    if(x<0||y<0||x>=width||y>=height) throw new Error('Choose a pixel inside the canvas.');
+    if(width*height>4_000_000) throw new Error('This tool supports canvases up to 4 megapixels.');
+    const value=await send({type:'export.render',payload:{size:{width,height},mime:'image/png',encoding:'lossless',
+      quality:1,fit:'contain',matte:null,resampling:'smooth',colorProfile:'srgb',metadata:'strip'}});
+    if(!value.output) throw new Error('The image preview is unavailable.');
+    const pixels=await browserQuality.decode(value.output.bytes,'image/png');
+    const color=$<HTMLInputElement>('draw-color');
+    if(tool==='eyedropper') {
+      color.value='#'+[...pixels.rgba.slice((y*width+x)*4,(y*width+x)*4+3)].map(n=>n.toString(16).padStart(2,'0')).join('');
+      return;
+    }
+    const rgb=[1,3,5].map(offset=>parseInt(color.value.slice(offset,offset+2),16)) as [number,number,number];
+    const tolerance=Math.min(255,Math.max(0,$<HTMLInputElement>('fill-tolerance').valueAsNumber||0));
+    const mask=region?selectionMask(width,height,region):undefined;
+    const filled=await flood(width,height,pixels.rgba,point,rgb,tolerance,mask);
+    const bitmap=canvas(width,height),context=bitmap.getContext('2d');
+    if(!context) throw new Error('The fill canvas is unavailable.');
+    context.putImageData(new ImageData(filled,width,height),0,0);
+    const result=await new Promise<Blob|null>(resolve=>bitmap.toBlob(resolve,'image/png'));
+    if(!result) throw new Error('Could not encode the fill layer.');
+    const data=encode(new Uint8Array(await result.arrayBuffer()));
+    const {resourceId}=await send({type:'resource.import',payload:{data,name:'Fill layer'}});
+    if(!resourceId) throw new Error('Could not save the fill layer.');
+    const id=crypto.randomUUID();
+    await send({type:'layer.put',payload:{...shape(),id,kind:'image',asset:resourceId,rect:{x:0,y:0,width,height}}});
+    selection={kind:'layer',id};
+  },tool==='fill'?'Added a fill layer.':'Picked the canvas color.');
+}
 const shortcuts=globalThis.chrome?.commands;
 if(shortcuts) {
   const button=$<HTMLButtonElement>('shortcut-settings');
@@ -696,7 +825,7 @@ void (async()=>{
   try {
     state=await app.inspect();
     editor=canvasEditor(()=>({project:editableProject(),resources:state.resources,
-      selected:selection?.id,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
+      selected:selection?.id,pixelTool,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
       add:layer=>void run(async()=>{await send({type:'layer.put',payload:layer});selection={kind:'layer',id:layer.id};}),
       viewport:next=>{viewport=next;$('pasteboard').hidden=!next;schedulePaint();},
       select:id=>{selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},

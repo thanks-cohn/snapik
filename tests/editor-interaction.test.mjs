@@ -280,3 +280,37 @@ test('brush and non-destructive eraser are independent undoable layers',async()=
     await page.locator('#layers').getByRole('button',{name:'Rectangle',exact:true}).waitFor({state:'detached'});
   } finally {await browser.close();}
 });
+
+test('selection bounds constrain fill and can resize the document',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser);
+    const board=await page.locator('#artboard').boundingBox();
+    const a={x:board.x+board.width*.2,y:board.y+board.height*.2};
+    const b={x:board.x+board.width*.5,y:board.y+board.height*.5};
+    await page.locator('#editor-tool').selectOption('ellipse-select');
+    await drag(page,a,b);
+    await page.locator('.marquee').waitFor();
+    await page.locator('#editor-tool').selectOption('fill');
+    const c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    await page.mouse.click(c.x,c.y);
+    await page.locator('#status').getByText('Added a fill layer.').waitFor();
+    await page.getByRole('button',{name:'Export',exact:true}).click();
+    const saved=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download',exact:true}).click();
+    const bytes=await readFile(await (await saved).path());
+    const colors=await page.evaluate(async bytes=>{
+      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+      const canvas=new OffscreenCanvas(image.width,image.height);
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);image.close();
+      return [[350,245],[201,141],[10,10]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data]);
+    },[...bytes]);
+    assert.deepEqual(colors,[[99,80,223,255],[255,255,255,255],[255,255,255,255]]);
+    await page.locator('#status').getByText(/Downloaded/).waitFor();
+    await page.getByRole('button',{name:'Set canvas to selection'}).click();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    const desc=await page.locator('#descr').innerText();
+    const sizes=desc.match(/(\d+) × (\d+)/).slice(1).map(Number);
+    assert.ok(Math.abs(sizes[0]-300)<=3&&Math.abs(sizes[1]-210)<=3,desc);
+  } finally {await browser.close();}
+});

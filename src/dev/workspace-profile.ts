@@ -4,7 +4,7 @@ import {Policy, type Entitlements} from '../policy.js';
 
 let enabled = false;
 const identity = {product:'snipar-local-development',issuer:'offline-fixture',environment:'development'};
-const grants = ['fidelity-metrics','compression-optimization','quality-profiles','custom-fonts'] as const;
+const grants = ['fidelity-metrics','compression-optimization','quality-profiles','custom-fonts','batch-export'] as const;
 export const workspacePolicy = new Policy({
   async read():Promise<Entitlements> {
     return enabled

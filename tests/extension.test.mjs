@@ -144,3 +144,32 @@ async function importFixture(page) {
   await page.locator('#files').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:fixture()});
   await page.getByRole('status').getByText('Files imported.').waitFor();
 }
+
+test('premium format batch exposes verified downloads through the consumer dialog',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await visitWorkspace(browser,'unpacked-dev');
+    await importFixture(page);
+    await page.getByRole('button',{name:'Quality tools',exact:true}).click();
+    const status=page.locator('#quality-status');
+    await page.getByRole('button',{name:'Prepare batch'}).click();
+    await status.getByText(/Use the free single-project/).waitFor();
+    await page.locator('#quality-close').click();
+    await page.getByText('Snipak Local QA · Premium testing').click();
+    await page.getByRole('checkbox',{name:'Enable test premium'}).check();
+    await page.getByRole('button',{name:'Quality tools',exact:true}).click();
+    await page.getByRole('button',{name:'Prepare batch'}).click();
+    await status.getByText('Ready to download.').waitFor();
+    const jpeg=page.waitForEvent('download');
+    await page.locator('#quality-results').getByRole('button',{name:/JPEG/}).click();
+    const bytes=await readFile(await (await jpeg).path());
+    assert.deepEqual([...bytes.subarray(0,2)],[255,216]);
+    await page.getByRole('button',{name:'Compare PSNR and SSIM'}).click();
+    await status.getByText(/PSNR ∞.*SSIM 1\.0000/).waitFor();
+    await page.getByRole('button',{name:'Save PNG profile'}).click();
+    await status.getByText('Profile saved.').waitFor();
+    await page.getByRole('button',{name:'Open profile in Export'}).click();
+    await page.getByRole('dialog').getByRole('heading',{name:'Export image'}).waitFor();
+    assert.equal(await page.locator('#export-form [name=mime]').inputValue(),'image/png:lossless');
+  } finally {await browser.close();}
+});

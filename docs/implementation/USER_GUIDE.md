@@ -37,3 +37,7 @@ Choose **Brush**, **Pencil**, **Highlight**, **Line**, **Arrow**, **Rectangle**,
 **Screenshot shortcut** shows the shortcut currently assigned by Chrome and opens Chrome’s remapping page. Chrome must be running, and the browser still asks you to choose a screen or window. If the OS or Chrome blocks it, use **Capture screen**, paste, or file import. A global capture or web image fills an empty canvas. When a composition is already open, find the original under Local images and add it explicitly.
 
 The preset picker uses bundled font files offline. Edit text on the canvas or in the side panel. Both edit the same text layer. The Local QA build can temporarily enable premium custom import. Existing project fonts still render after the QA grant is disabled.
+
+Use **Rectangular selection**, **Elliptical selection**, or **Lasso selection** to limit a **Fill bucket** operation. **Set canvas to selection** sets the rectangular export boundary around the selection while preserving exterior objects. Fill and **Eyedropper** sample the current flattened canvas and support up to four megapixels. Fill creates a separate layer.
+
+**Quality tools** provides local premium previews for PSNR/SSIM, target-size optimization, multiple output formats, and PNG profiles. These controls are testable with the Local QA grant. No checkout is connected. Standard Export and Copy Image remain free.

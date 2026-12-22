@@ -53,3 +53,11 @@ small,#status,#export-note{color:var(--muted)}dialog{max-width:min(26rem,95vw);b
 .object-menu[hidden]{display:none}
 
 @media(min-width:901px){.panel{max-height:calc(100vh - 82px);overflow:auto}.stage{align-self:start}}
+
+.editor-tools #fill-tolerance{width:4.5rem}
+.marquee{fill:#1da8db24;stroke:#00b4e0;stroke-width:2;stroke-dasharray:5 3;pointer-events:none}
+.empty-workspace{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:85%;background:var(--surface);pointer-events:none;text-align:center;padding:.65rem .9rem;margin-bottom:.65rem;border:1px dashed var(--line);border-radius:.5rem}
+.empty-workspace p{margin:.25rem 0 0}
+
+#quality-dialog{max-height:90vh;overflow:auto}
+#quality-dialog fieldset{border:1px solid var(--line);border-radius:.4rem}

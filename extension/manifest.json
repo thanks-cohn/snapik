@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Snipak",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Compose, redact and export images locally.",
   "minimum_chrome_version": "140",
   "action": {

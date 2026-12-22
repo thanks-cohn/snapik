@@ -5,7 +5,7 @@ import {Policy, type Capability} from './policy.js';
 import {analyze,compare,optimize,type QualityPort} from './quality.js';
 
 type Delivery = Extract<Command,{type:'resource.deliver'}>['payload'];
-type Value = {resourceId?:string; resourceIds?:string[]; delivery?:Delivery; output?:Output; qualityProfile?:QualityProfile;
+type Value = {resourceId?:string; resourceIds?:string[]; delivery?:Delivery; output?:Output; outputs?:Output[]; qualityProfile?:QualityProfile;
   inspection?:ReturnType<QualityPort['inspect']>; analysis?:Awaited<ReturnType<typeof analyze>>;
   comparison?:Awaited<ReturnType<typeof compare>>; estimate?:{actualBytes:number; digest:string; profile:string};
   original?:Stored; optimization?:Omit<Awaited<ReturnType<typeof optimize>>,'output'>};
@@ -59,11 +59,11 @@ const capabilities = {
   'redaction.put':'edit','redaction.remove':'edit','history.undo':'edit','history.redo':'edit',
   'backup.restore':'backup','export.render':'standard-export','resource.original':'intake',
   'image.inspect':'intake','image.analyze':'intake','image.compare':'standard-export',
-  'export.estimate':'standard-export','export.optimize':'compression-optimization',
+  'export.estimate':'standard-export','export.batch':'batch-export','export.optimize':'compression-optimization',
   'quality.profile.create':'quality-profiles','quality.profile.apply':'quality-profiles'
 } satisfies Record<Command['type'],Capability>;
 const effects = new Set<Command['type']>(['export.render','resource.original','image.inspect','image.analyze',
-  'image.compare','export.estimate','export.optimize','quality.profile.apply']);
+  'image.compare','export.estimate','export.batch','export.optimize','quality.profile.apply']);
 export const operationCatalog = Object.entries(capabilities).map(([id,capability])=>({
   id, capability, apiVersion:1, mode:effects.has(id as Command['type']) ? 'effect' : 'transaction'
 }));
@@ -94,7 +94,7 @@ export class Application {
     const s = await this.storage.read();
     return {archiveVersion:1,project:s.project,resources:Object.values(s.resources)};
   }
-  async dispatch(raw:unknown, signal?:AbortSignal):Promise<Result> {
+  async dispatch(raw:unknown, signal?:AbortSignal,progress?:(status:{done:number;total:number})=>void):Promise<Result> {
     const parsed = command.safeParse(raw);
     const commandId = parsed.success ? parsed.data.commandId : '';
     const fail = (code:string,message:string):Result => ({apiVersion:1,ok:false,commandId,error:{code,message}});
@@ -182,6 +182,19 @@ export class Application {
           const output=await render(c.payload);
           return readonlyResult({inspection:this.quality?.inspect(output.bytes,output.mime,output.width,output.height),
             estimate:{actualBytes:output.bytes.byteLength,digest:output.digest,profile:output.profile}});
+        }
+        case 'export.batch': {
+          const outputs:Output[]=[];
+          let bytes=0;
+          for(const options of c.payload.outputs) {
+            const result=await render(options);
+            active();
+            bytes+=result.bytes.byteLength;
+            requireDomain(bytes<=48*1024*1024,'RESOURCE_LIMIT','The batch exceeds the 48 MiB result budget.');
+            outputs.push(result);
+            progress?.({done:outputs.length,total:c.payload.outputs.length});
+          }
+          return readonlyResult({outputs});
         }
         case 'export.optimize': {
           requireDomain(await this.policy.allows('fidelity-metrics'),'ENTITLEMENT_REQUIRED',

@@ -1,3 +1,4 @@
+import {regionBounds,type Region} from './pixel-tools.js';
 import {drawing,erase,type Drawing} from './drawing.js';
 import {clamp,center,contains,crop,canvasResize,enclosing,layerBounds,move,resize,turn,type Point,type Edge,type Size} from './editor-geometry.js';
 import type {Layer,Project,Resource} from './contracts.js';
@@ -11,6 +12,7 @@ type View = {
   notice(message:string):void;
   context(layer:Layer,screen:Point):void;
   isMask(id:string):boolean;
+  pixelTool(tool:'eyedropper'|'fill',p:Point,region?:Region):void;
   select(id?:string):void; commit(layer:Layer,previous:Layer):void; draft(layer?:Layer):void; busy():boolean;
 };
 
@@ -33,6 +35,15 @@ export function canvasEditor(get:()=>View) {
   const live=document.querySelector<HTMLOutputElement>('#canvas-size-live')!;
   const aspect=document.querySelector<HTMLInputElement>('#canvas-aspect')!;
   let canvasMode=false;
+  let region:Region|undefined;
+  const selectionCrop=document.querySelector<HTMLButtonElement>('#selection-crop')!;
+  selectionCrop.onclick=()=>{
+    if(!region||action) return;
+    const bounds=regionBounds(region);
+    if(bounds.width<1||bounds.height<1) return;
+    region=undefined;outline();
+    get().resizeCanvas(bounds);
+  };
   const tool=document.querySelector<HTMLSelectElement>('#editor-tool')!;
   const color=document.querySelector<HTMLInputElement>('#draw-color')!;
   const widthInput=document.querySelector<HTMLInputElement>('#draw-width')!;
@@ -52,7 +63,7 @@ export function canvasEditor(get:()=>View) {
   let cropId:string|undefined,panMode=false,space=false;
   let lastTextTap:{id:string;time:number;point:Point}|undefined;
   type Edit={id:number;start:Point;screen:Point;layer:Layer;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
-  let action:Edit|Stroke|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
+  let action:Edit|Stroke|{id:number;mode:'selection';screen:Point;previous?:Region}|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
   const pick=(point:Point)=>{
     const {canvas,layers}=get().project;
     if(!outside.checked&&(point.x<0||point.y<0||point.x>canvas.width||point.y>canvas.height)) return;
@@ -87,6 +98,15 @@ export function canvasEditor(get:()=>View) {
     cropButton.disabled=layer?.kind!=='image'||layer.locked||!layer.visible;
     cropButton.setAttribute('aria-pressed',String(Boolean(cropId)));
     overlay.replaceChildren();
+    selectionCrop.disabled=!region || regionBounds(region).width<1 || regionBounds(region).height<1;
+    if(region?.points.length) {
+      const bounds=regionBounds(region);
+      const style={class:'marquee','vector-effect':'non-scaling-stroke'};
+      if(region.kind==='lasso') overlay.append(svg('polygon',{...style,points:region.points.map(p=>p.x+','+p.y).join(' ')}));
+      else if(region.kind==='ellipse') overlay.append(svg('ellipse',{...style,cx:bounds.x+bounds.width/2,
+        cy:bounds.y+bounds.height/2,rx:bounds.width/2,ry:bounds.height/2}));
+      else overlay.append(svg('rect',{...bounds,...style}));
+    }
     documentButton.setAttribute('aria-pressed',String(canvasMode));
     live.value='';
     if(canvasMode) {
@@ -183,6 +203,14 @@ export function canvasEditor(get:()=>View) {
       const data=(event.target as SVGElement).dataset;
       if(data.editorHandle!=='canvas') return;
       action={mode:'canvas',id:event.pointerId,screen,edge:{x:Number(data.x),y:Number(data.y)} as Edge,size:get().project.canvas};
+    } else if(tool.value.endsWith('-select')) {
+      const point=at(screen.x,screen.y);
+      action={id:event.pointerId,mode:'selection',screen,previous:region};
+      region={kind:tool.value.split('-')[0] as Region['kind'],points:[point,point]};
+      outline();
+    } else if(tool.value==='fill'||tool.value==='eyedropper') {
+      get().pixelTool(tool.value,at(screen.x,screen.y),region);
+      return;
     } else if(tool.value!=='move') {
       const mode=tool.value as Stroke['tool'];
       const source=selected();
@@ -218,6 +246,14 @@ export function canvasEditor(get:()=>View) {
       layout();
       return;
     }
+    if(action.mode==='selection') {
+      if(!region) return;
+      const point=at(event.clientX,event.clientY);
+      if(region.kind==='lasso'&&region.points.length<512) region.points.push(point);
+      else region.points[region.points.length-1]=point;
+      outline();
+      return;
+    }
     if (!action.draft && Math.hypot(x,y)<3) return;
     if(action.mode==='canvas') {
       action.draft=canvasResize(action.size,action.edge,{x:x/scale,y:y/scale},event.shiftKey||aspect.checked);
@@ -247,6 +283,7 @@ export function canvasEditor(get:()=>View) {
     const previous=action;
     action=undefined;
     get().draft();
+    if(!commit&&previous.mode==='selection')region=previous.previous;
     if(commit&&previous.mode==='draw'&&previous.draft) {
       if(previous.tool!=='eraser') get().add(previous.draft);
       else if(previous.source&&previous.draft!==previous.source) get().commit(previous.draft,previous.source);
@@ -285,9 +322,9 @@ export function canvasEditor(get:()=>View) {
   },{passive:false});
   stage.addEventListener('keydown',event=>{
     if (event.code==='Space') {space=true;event.preventDefault();return;}
-    if (event.key==='Escape') {action=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
+    if (event.key==='Escape') {action=undefined;region=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
     if(!event.ctrlKey&&!event.metaKey&&!event.altKey) {
-      const shortcuts:Record<string,string>={v:'move',b:'brush',e:'eraser',l:'line'};
+      const shortcuts:Record<string,string>={v:'move',b:'brush',e:'eraser',l:'lasso-select',m:'rectangle-select',i:'eyedropper'};
       const next=shortcuts[event.key.toLowerCase()];
       if(next){tool.value=next;tool.dispatchEvent(new Event('change'));return;}
       if(event.key.toLowerCase()==='c'){cropButton.click();return;}
