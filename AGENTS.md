@@ -2,7 +2,11 @@
 
 Read README.md and linked design documents before implementing. Do not mistake proposed examples for executable schemas or shipped capabilities.
 
-## Active assignment on product-completion
+## Active assignment on ui-usability-polish
+
+**Read and execute [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md) first.** Stay on `ui-usability-polish`, based on the verified 0.2.0 preview at `0c4a0ac`. This focused owner follow-up supersedes conflicting branch, scope, and delivery instructions from the earlier product-completion work order. Preserve the existing architecture, free/premium policy, privacy and safety requirements below. Do not resume unrelated deferred features or switch branches. Commit and push the tested changes to this branch only.
+
+## Prior assignment on product-completion (reference only)
 
 **Read and execute [CODEX_PRODUCT_COMPLETION.md](CODEX_PRODUCT_COMPLETION.md) first.** Continue from the current `product-completion` HEAD; `73f0ab8` is the last verified implementation baseline, not a request to reset. CODEX_REQUEST.md, CODEX_NEXT_SPRINT.md and older checkpoint documents describe historical assignments and must not cause a branch switch. The current work order supersedes conflicts regarding direct-to-canvas intake, correct name Snipak, 100+ verified free bundled preset font families (owner's four LFS archives plus qualified conventional additions), premium-only new custom font imports, and deferring all Chute worker source review/adapter implementation until standalone acceptance. Preserve existing projects/fonts, standard exports, free editing and recovery on downgrade. Reconcile the remaining historical product/entitlement/acceptance docs during implementation. No merge, public release, live Stripe or store submission.
 
