@@ -109,6 +109,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     }
     await page.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
+    await page.locator('#drop').scrollIntoViewIfNeeded();
     const current=await board.boundingBox();
     const click={x:current.x+current.width/5,y:current.y+current.height/5};
     await page.mouse.dblclick(click.x,click.y);
@@ -155,14 +156,14 @@ test('native image menu adapter imports original bytes and reports denied and ma
   try {
     const page=await open(browser,()=>{
       const listeners={};
-      const event=name=>({addListener(fn){listeners[name]=fn;}});
+      const event=name=>({addListener(fn){if(name==='message') (listeners.message??=[]).push(fn);else listeners[name]=fn;}});
       window.menuTest={listeners,requests:[]};
       window.chrome={
-        action:{onClicked:event('action')},
+        action:{onClicked:event('action')},commands:{onCommand:event('command')},
         runtime:{id:'snipar',getURL:path=>location.origin+'/'+path,
           onInstalled:event('install'),onMessage:event('message'),
           async getContexts(){return [{tabId:42,documentUrl:location.origin+'/index.html'}];},
-          async sendMessage(data){listeners.message(data,{id:'snipar'});}
+          async sendMessage(data){for(const receive of listeners.message??[]) receive(data,{id:'snipar'});}
         },
         tabs:{async update(){return {windowId:2};}},
         windows:{async update(){}},
@@ -182,6 +183,7 @@ test('native image menu adapter imports original bytes and reports denied and ma
     await click('/fixture.png');
     await page.locator('#status').getByText(/Image sent to Snipak/).waitFor();
     await page.getByText(/Image 1 · 4 × 4/).waitFor();
+    await page.getByText('Incoming Images',{exact:true}).click();
     await page.getByText(/Slot 1 · Ready/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.menuTest.requests[0].target),{tabId:7,frameIds:[5]});
     const downloading=page.waitForEvent('download');
@@ -232,5 +234,49 @@ test('outside artwork stays selectable and canvas top-left expansion is transact
     await page.locator('#descr').getByText(/4 × 4/).waitFor();
     await layers.getByRole('button',{name:'Image',exact:true}).click();
     assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'0');
+  } finally {await browser.close();}
+});
+
+test('brush and non-destructive eraser are independent undoable layers',async()=>{
+  const browser=await chromium.launch(browserOptions());
+  try {
+    const page=await open(browser);
+    const canvas=await page.locator('#artboard').boundingBox();
+    const start={x:canvas.x+canvas.width*.3,y:canvas.y+canvas.height*.4};
+    const end={x:canvas.x+canvas.width*.6,y:start.y+15};
+    await page.locator('#editor-tool').selectOption('brush');
+    await drag(page,start,end);
+    await page.locator('#layers').getByRole('button',{name:'Brush',exact:true}).waitFor();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    await page.locator('#editor-tool').selectOption('eraser');
+    const before=await page.locator('#descr').innerText();
+    await drag(page,{x:start.x+10,y:start.y},{x:start.x+25,y:start.y+6});
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    assert.notEqual(await page.locator('#descr').innerText(),before);
+    assert.equal(await page.locator('#layers button').count(),1);
+    await page.locator('#editor-tool').selectOption('rectangle');
+    await page.locator('#draw-fill').check();
+    await drag(page,{x:end.x-20,y:end.y-20},{x:end.x+20,y:end.y+20});
+    await page.locator('#layers').getByRole('button',{name:'Rectangle',exact:true}).waitFor();
+    await page.locator('#status').getByText('Saved locally.').waitFor();
+    await page.getByRole('button',{name:'Export',exact:true}).click();
+    const saving=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download',exact:true}).click();
+    const result=await saving;
+    const bytes=await readFile(await result.path());
+    const pixel=await page.evaluate(async bytes=>{
+      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+      const canvas=new OffscreenCanvas(image.width,image.height);
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0);
+      const bounds=[image.width,image.height];
+      image.close();
+      return {bounds,paint:[...ctx.getImageData(600,300,1,1).data],background:[...ctx.getImageData(10,10,1,1).data]};
+    },[...bytes]);
+    assert.deepEqual(pixel.bounds,[1000,700]);
+    assert.notDeepEqual(pixel.paint,pixel.background);
+    await page.locator('#status').getByText(/Downloaded/).waitFor();
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.locator('#layers').getByRole('button',{name:'Rectangle',exact:true}).waitFor({state:'detached'});
   } finally {await browser.close();}
 });

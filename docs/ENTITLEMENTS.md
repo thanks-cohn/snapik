@@ -4,7 +4,7 @@ This document implements the owner's direction that everything already described
 
 ## Free foundation — permanent product commitment
 
-All F1–F9 in PRODUCT.md remain available without paying. Free includes custom imported fonts, multiple text and image layers constrained only by documented device/safety budgets, adjustable crop/transform, manual secure redaction, normal raster export, undo/redo, local autosave/recovery, keyboard access, local data backup/import, readable diagnostics and basic local programmatic commands. Do not charge for removing watermarks (none), basic quality, privacy, security, exporting existing user work or restoring backups. Do not deliberately slow free operations or degrade free image quality. Free never requires an account or periodic network check. Two independent intake slots are the proposed starting product configuration, not two layers or a restriction on projects in the data schema.
+All F1–F9 in PRODUCT.md remain available without paying. Free includes the offline preset font catalog, multiple text and image layers constrained only by documented device/safety budgets, adjustable crop/transform, manual secure redaction, normal raster export, undo/redo, local autosave/recovery, keyboard access, local data backup/import, readable diagnostics and basic local programmatic commands. Do not charge for removing watermarks (none), basic quality, privacy, security, exporting existing user work or restoring backups. Do not deliberately slow free operations or degrade free image quality. Free never requires an account or periodic network check. Two independent intake slots are the proposed starting product configuration, not two layers or a restriction on projects in the data schema.
 
 ## Premium candidate catalog (not all v1 obligations)
 
@@ -25,7 +25,11 @@ Prioritize batch + recipes + multi-output exports first; these share the determi
 
 ## Owner-approved business model
 
-Snipar Premium costs **$4.99 USD, one-time** through the established ReDown-style Stripe Checkout and license activation/recovery format, with separate Snipar product, price and entitlement identity. Actual Stripe configuration, tax handling, refund terms, update coverage, support and distribution terms require qualification and owner approval before launch. See [COMMERCE.md](COMMERCE.md). Do not promise lifetime future services with recurring costs. If later offering a genuinely server-backed optional service, give it separate explicit pricing, consent, privacy policy and graceful independent operation. No subscription requirement for local editing. No fake urgency or misleading conversion claims.
+Snipak Premium costs **$4.99 USD, one-time** through the established ReDown-style Stripe Checkout and license activation/recovery format, with separate Snipak product, price and entitlement identity. Actual Stripe configuration, tax handling, refund terms, update coverage, support and distribution terms require qualification and owner approval before launch. See [COMMERCE.md](COMMERCE.md). Do not promise lifetime future services with recurring costs. If later offering a genuinely server-backed optional service, give it separate explicit pricing, consent, privacy policy and graceful independent operation. No subscription requirement for local editing. No fake urgency or misleading conversion claims.
+
+## Custom fonts
+
+New custom font imports, custom ZIP imports and global library management require the `custom-fonts` grant. Existing referenced fonts, ordinary text styling, preset selection, exports and backup restoration remain free. A restored resource is available to the layers in its project without automatic enrollment in the custom font library.
 
 ## Entitlement contract
 

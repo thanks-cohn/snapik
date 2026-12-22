@@ -1,4 +1,4 @@
-export type Capability = 'edit' | 'intake' | 'backup' | 'standard-export' | 'batch-export' | 'fidelity-metrics' | 'compression-optimization' | 'quality-profiles' | 'batch-analysis';
+export type Capability = 'edit' | 'intake' | 'backup' | 'standard-export' | 'batch-export' | 'fidelity-metrics' | 'compression-optimization' | 'quality-profiles' | 'batch-analysis' | 'custom-fonts';
 export type Entitlements = {
   version:1; generation:number; status:'free'|'verified'|'unknown'|'expired'|'revoked';
   grants:readonly Capability[]; provenance:string;

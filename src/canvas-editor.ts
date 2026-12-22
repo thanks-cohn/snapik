@@ -1,3 +1,4 @@
+import {drawing,erase,type Drawing} from './drawing.js';
 import {clamp,center,contains,crop,canvasResize,enclosing,layerBounds,move,resize,turn,type Point,type Edge,type Size} from './editor-geometry.js';
 import type {Layer,Project,Resource} from './contracts.js';
 
@@ -6,6 +7,10 @@ type View = {
   project:Project; resources:Resource[]; selected:string|undefined;
   viewport(view:{x:number;y:number;scale:number;width:number;height:number}|undefined):void;
   resizeCanvas(bounds:Bounds):void;
+  add(layer:Drawing):void;
+  notice(message:string):void;
+  context(layer:Layer,screen:Point):void;
+  isMask(id:string):boolean;
   select(id?:string):void; commit(layer:Layer,previous:Layer):void; draft(layer?:Layer):void; busy():boolean;
 };
 
@@ -28,15 +33,26 @@ export function canvasEditor(get:()=>View) {
   const live=document.querySelector<HTMLOutputElement>('#canvas-size-live')!;
   const aspect=document.querySelector<HTMLInputElement>('#canvas-aspect')!;
   let canvasMode=false;
+  const tool=document.querySelector<HTMLSelectElement>('#editor-tool')!;
+  const color=document.querySelector<HTMLInputElement>('#draw-color')!;
+  const widthInput=document.querySelector<HTMLInputElement>('#draw-width')!;
+  const filled=document.querySelector<HTMLInputElement>('#draw-fill')!;
+  type Stroke={id:number;mode:'draw';screen:Point;strokeId:string;points:Point[];tool:Drawing['tool']|'eraser';
+    color:string;width:number;filled:boolean;source?:Drawing;draft?:Drawing};
+  function strokeDraft(stroke:Stroke) {
+    if(stroke.tool==='eraser'&&stroke.source) return erase(stroke.source,stroke.points,stroke.width);
+    if(stroke.tool!=='eraser') return drawing(stroke.strokeId,stroke.tool,stroke.color,stroke.width,stroke.filled,stroke.points);
+  }
   const panButton=document.querySelector<HTMLButtonElement>('#pan-mode')!;
   const dialog=document.querySelector<HTMLDialogElement>('#direct-text')!;
   const text=dialog.querySelector('textarea')!;
+  let sideFocus:string|undefined;
   let editing:Extract<Layer,{kind:'text'}>|undefined;
   let viewZoom=1,offset={x:0,y:0},scale=1;
   let cropId:string|undefined,panMode=false,space=false;
   let lastTextTap:{id:string;time:number;point:Point}|undefined;
   type Edit={id:number;start:Point;screen:Point;layer:Layer;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
-  let action:Edit|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
+  let action:Edit|Stroke|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
   const pick=(point:Point)=>{
     const {canvas,layers}=get().project;
     if(!outside.checked&&(point.x<0||point.y<0||point.x>canvas.width||point.y>canvas.height)) return;
@@ -90,7 +106,7 @@ export function canvasEditor(get:()=>View) {
     const {width,height}=layer.rect;
     const c=center(layer.rect);
     const group=svg('g',{transform:`translate(${c.x} ${c.y}) rotate(${layer.rotation})`});
-    group.append(svg('rect',{x:-width/2,y:-height/2,width,height,class:cropId?'editor-crop':'editor-bounds',
+    group.append(svg('rect',{x:-width/2,y:-height/2,width,height,class:cropId?'editor-crop':(editing?.id===layer.id||sideFocus===layer.id)?'editor-bounds editor-text-active':'editor-bounds',
       'vector-effect':'non-scaling-stroke'}));
     if (!layer.locked) {
       for (const edge of cropId?cropEdges:edges) {
@@ -99,7 +115,7 @@ export function canvasEditor(get:()=>View) {
         h.dataset.x=String(edge.x);h.dataset.y=String(edge.y);
         group.append(h);
       }
-      if (!cropId) {
+      if (!cropId&&!get().isMask(layer.id)) {
         group.append(svg('line',{x1:0,y1:-height/2,x2:0,y2:-height/2-24/scale,class:'editor-bounds',
           'vector-effect':'non-scaling-stroke'}));
         const handle=svg('circle',{cx:0,cy:-height/2-24/scale,r:6/scale,class:'editor-handle'});
@@ -122,9 +138,14 @@ export function canvasEditor(get:()=>View) {
     if (layer?.kind!=='text'||layer.locked||!layer.visible||get().busy()||dialog.open) return;
     editing=layer;
     text.value=layer.text;
-    dialog.showModal();
+    const position=board.getBoundingClientRect(),area=stage.getBoundingClientRect();
+    const x=clamp(position.left+layer.rect.x*scale,area.left+8,Math.max(area.left+8,area.right-270));
+    const y=clamp(position.top+layer.rect.y*scale,area.top+8,Math.max(area.top+8,area.bottom-200));
+    Object.assign(dialog.style,{position:'fixed',inset:'auto',left:x+'px',top:y+'px',margin:'0',width:'min(265px, 85vw)'});
+    dialog.show();
     text.focus();
     text.select();
+    outline();
   }
   dialog.querySelector('form')!.onsubmit=event=>{
     event.preventDefault();
@@ -133,9 +154,21 @@ export function canvasEditor(get:()=>View) {
     dialog.close();
     if (layer && value!==layer.text) get().commit({...layer,text:value},layer);
   };
-  dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>dialog.close();
-  dialog.onclose=()=>{editing=undefined;stage.focus();};
+  function cancelText() {
+    const panel=document.querySelector<HTMLTextAreaElement>('#properties textarea[name=Text]');
+    if(editing&&panel) panel.value=editing.text;
+    dialog.close();
+  }
+  dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=cancelText;
+  dialog.onclose=()=>{editing=undefined;get().draft();outline();stage.focus();};
+  text.oninput=()=>{
+    if(!editing) return;
+    get().draft({...editing,text:text.value});
+    const panel=document.querySelector<HTMLTextAreaElement>('#properties textarea[name=Text]');
+    if(panel) panel.value=text.value;
+  };
   text.onkeydown=event=>{
+    if(event.key==='Escape'){event.preventDefault();cancelText();return;}
     if (event.key==='Enter' && (event.ctrlKey||event.metaKey)) {
       event.preventDefault();
       dialog.querySelector('form')!.requestSubmit();
@@ -150,6 +183,18 @@ export function canvasEditor(get:()=>View) {
       const data=(event.target as SVGElement).dataset;
       if(data.editorHandle!=='canvas') return;
       action={mode:'canvas',id:event.pointerId,screen,edge:{x:Number(data.x),y:Number(data.y)} as Edge,size:get().project.canvas};
+    } else if(tool.value!=='move') {
+      const mode=tool.value as Stroke['tool'];
+      const source=selected();
+      if(mode==='eraser'&&(source?.kind!=='drawing'||source.locked||!source.visible)) {
+        get().notice('Select an unlocked drawing layer before erasing.');
+        return;
+      }
+      action={id:event.pointerId,mode:'draw',screen,strokeId:crypto.randomUUID(),
+        points:[at(screen.x,screen.y)],tool:mode,color:color.value,width:clamp(widthInput.valueAsNumber||5,1,128),
+        filled:filled.checked,source:source?.kind==='drawing'?source:undefined};
+      action.draft=strokeDraft(action);
+      get().draft(action.draft);
     } else {
       const start=at(screen.x,screen.y);
       const handle=(event.target as SVGElement).dataset.editorHandle;
@@ -180,6 +225,14 @@ export function canvasEditor(get:()=>View) {
       return;
     }
     const point=at(event.clientX,event.clientY);
+    if(action.mode==='draw') {
+      const limit=action.tool==='eraser'?1024:2048;
+      if(action.points.length<limit) action.points.push(point);
+      else action.points[limit-1]=point;
+      action.draft=strokeDraft(action);
+      get().draft(action.draft);
+      return;
+    }
     const delta={x:point.x-action.start.x,y:point.y-action.start.y};
     const {layer,edge,size}=action;
     if (action.mode==='resize'&&edge) action.draft=resize(layer,edge,delta);
@@ -194,6 +247,10 @@ export function canvasEditor(get:()=>View) {
     const previous=action;
     action=undefined;
     get().draft();
+    if(commit&&previous.mode==='draw'&&previous.draft) {
+      if(previous.tool!=='eraser') get().add(previous.draft);
+      else if(previous.source&&previous.draft!==previous.source) get().commit(previous.draft,previous.source);
+    }
     if(commit&&previous.mode==='canvas'&&previous.draft) get().resizeCanvas(previous.draft);
     if (commit&&'layer' in previous&&previous.draft&&
       JSON.stringify(previous.draft)!==JSON.stringify(previous.layer)) get().commit(previous.draft,previous.layer);
@@ -210,8 +267,16 @@ export function canvasEditor(get:()=>View) {
   stage.addEventListener('pointerup',event=>finish(event,true));
   stage.addEventListener('pointercancel',event=>finish(event,false));
   stage.addEventListener('lostpointercapture',event=>finish(event,false));
+  stage.addEventListener('contextmenu',event=>{
+    if(get().busy()||canvasMode||action) return;
+    const layer=pick(at(event.clientX,event.clientY));
+    if(!layer) return;
+    event.preventDefault();
+    get().select(layer.id);
+    get().context(layer,{x:event.clientX,y:event.clientY});
+  });
   stage.addEventListener('dblclick',event=>{
-    if (!space&&!panMode) startText(pick(at(event.clientX,event.clientY)));
+    if (!space&&!panMode&&tool.value==='move') startText(pick(at(event.clientX,event.clientY)));
   });
   stage.addEventListener('wheel',event=>{
     if (!event.ctrlKey&&!event.metaKey) return;
@@ -221,6 +286,13 @@ export function canvasEditor(get:()=>View) {
   stage.addEventListener('keydown',event=>{
     if (event.code==='Space') {space=true;event.preventDefault();return;}
     if (event.key==='Escape') {action=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
+    if(!event.ctrlKey&&!event.metaKey&&!event.altKey) {
+      const shortcuts:Record<string,string>={v:'move',b:'brush',e:'eraser',l:'line'};
+      const next=shortcuts[event.key.toLowerCase()];
+      if(next){tool.value=next;tool.dispatchEvent(new Event('change'));return;}
+      if(event.key.toLowerCase()==='c'){cropButton.click();return;}
+      if(event.key.toLowerCase()==='h'){panButton.click();return;}
+    }
     if (event.key==='Enter') {startText(selected());return;}
     const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}};
     const direction=directions[event.key];
@@ -246,6 +318,7 @@ export function canvasEditor(get:()=>View) {
     panButton.setAttribute('aria-pressed',String(panMode));
     stage.focus();
   };
+  tool.onchange=()=>{canvasMode=false;cropId=undefined;panMode=false;panButton.setAttribute('aria-pressed','false');outline();};
   outside.onchange=layout;
   documentButton.onclick=()=>{canvasMode=!canvasMode;cropId=undefined;outline();stage.focus();};
   document.querySelector<HTMLButtonElement>('#fit-all')!.onclick=()=>{
@@ -262,11 +335,12 @@ export function canvasEditor(get:()=>View) {
   };
   cropButton.onclick=()=>{
     canvasMode=false;
+    tool.value='move';
     const layer=selected();
     cropId=cropId?undefined:layer?.id;
     outline();
     stage.focus();
   };
   new ResizeObserver(layout).observe(stage);
-  return {layout};
+  return {layout,textFocus:(id?:string)=>{sideFocus=id;outline();}};
 }

@@ -16,6 +16,16 @@
   "permissions": [
     "activeTab",
     "contextMenus",
-    "scripting"
-  ]
+    "scripting",
+    "desktopCapture"
+  ],
+  "commands": {
+    "capture-screen": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+5"
+      },
+      "description": "Capture a screen or window with Snipak",
+      "global": true
+    }
+  }
 }

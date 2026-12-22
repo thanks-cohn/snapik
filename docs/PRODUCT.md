@@ -1,8 +1,8 @@
-# Product requirements — Snipar (proposal v0.1)
+# Product requirements — Snipak (proposal v0.1)
 
 ## Purpose
 
-Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. The free workflow remains independent of payment services; premium is a one-time $4.99 USD Stripe purchase for additive capabilities only. Do not turn Snipar into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
+Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. The free workflow remains independent of payment services; premium is a one-time $4.99 USD Stripe purchase for additive capabilities only. Do not turn Snipak into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
 
 ## Required free scope (F1–F9)
 
@@ -14,7 +14,7 @@ Reduce the time between acquiring an image and producing a useful finished image
 | F4 | Workspace | Full extension page; opening/focusing behavior configurable; independent projects and images survive ordinary updates/restarts. |
 | F5 | Editing | Canvas and per-image crop; resize, constrained/free transform, rotate, flip, position, zoom and pan; undo/redo; originals immutable. |
 | F6 | Composition | Multiple image layers and editable text overlays; reordering, lock, visibility, duplication, removal, opacity, resize and alignment; no artificial paid layer limit. |
-| F7 | Typography | Bundled default fonts, font family/style/weight/size, color, line spacing, alignment, optional basic outline/shadow; import and persist TTF/OTF/WOFF/WOFF2 from local files (supported variants verified). |
+| F7 | Typography | Bundled default fonts, font family/style/weight/size, color, line spacing, alignment, optional basic outline/shadow; New custom TTF/OTF/WOFF/WOFF2 and font ZIP imports require premium. Existing referenced fonts remain usable and recoverable. |
 | F8 | Redaction | User draws opaque rectangles, adjusts position and size, can undo; secure raster export flattens redactions above all visible content. |
 | F9 | Export | PNG, JPEG, WebP, original/custom dimensions, aspect handling, transparency or explicit matte, quality when applicable, preview and local file saving/copying. |
 
@@ -22,7 +22,7 @@ The first public production release MUST meet these requirements; small internal
 
 ## Intake interaction contract
 
-- Context menu: image → Send to Snipar → slot 1/2 (or configured default). For failed/unsupported remote retrieval, explain and offer manual paste/download/import. Do not bypass origin access or scrape the page.
+- Context menu: image → Send image to Snipak. Populate an empty canvas directly or keep the source in Incoming Images until the user adds it to an existing composition. For failed/unsupported remote retrieval, explain and offer manual paste/download/import. Do not bypass origin access or scrape the page.
 - Global capture: two named commands, suggested Ctrl+Shift+1 and Ctrl+Shift+2 where supported (actual assignment controlled through Chrome shortcuts). Command identifies destination slot, then requests desktop/window or tab capture; picker and platform authorization remain visible. Cancel leaves prior state untouched. A dedicated visible-tab action may use tab capture where authorized.
 - Toolbar: open workspace, inspect slot status or start explicit capture.
 - Click-and-hold: configurable duration (proposed 600 ms; validate UX), trigger only on eligible images on opted-in origins, use movement threshold and cancel on pointer release before threshold, scrolling, navigation, second pointer or Esc; never capture globally outside supported pages. Provide alternative context-menu/keyboard workflow. Do not intercept ordinary downloads, text selections or clicks on controls.
@@ -43,7 +43,7 @@ Canvas crop defines output viewport without mutating source assets; per-layer cr
 
 ## Font management
 
-Settings → Fonts: bundled family list, installed custom fonts with preview and face details, multi-file import, duplicate hash detection, favorites, remove and storage usage. Suggested bundled faces: Inter, Poppins, Roboto, Playfair Display, Pacifico, JetBrains Mono, subject to dependency size and actual license/notice review; ship a small curated set, test fallback. A link to Google Fonts lets users download and import font files; direct network gallery integration is optional future work, not a prerequisite. Use local FontFace loading, preserve offline usage, and place exact font bytes in portable projects only when rights permit. Removal must detect referencing projects; keep referenced font bytes or require an explicit substitute. User-selected font data is untrusted and validated. Provide library backup/import before uninstall/reset.
+Settings → Fonts: bundled family list, installed custom fonts with preview and face details, multi-file import, duplicate hash detection, favorites, remove and storage usage. Suggested bundled faces: Inter, Poppins, Roboto, Playfair Display, Pacifico, JetBrains Mono, subject to dependency size and actual license/notice review; ship the qualified offline owner selection, test fallback. A link to Google Fonts lets users download and import font files; direct network gallery integration is optional future work, not a prerequisite. Use local FontFace loading, preserve offline usage, and place exact font bytes in portable projects only when rights permit. Removal must detect referencing projects; keep referenced font bytes or require an explicit substitute. User-selected font data is untrusted and validated. Provide library backup/import before uninstall/reset.
 
 ## Export workflow
 

@@ -41,3 +41,15 @@ small,#status,#export-note{color:var(--muted)}dialog{max-width:min(26rem,95vw);b
 .editor-canvas-bounds{fill:none;stroke:#007f96;stroke-width:3px}
 .editor-canvas-handle{fill:#6ff4ff;stroke:#143a59}
 .outside-control{margin-right:1rem}
+
+.editor-tools label{display:inline-flex;align-items:center;gap:.35rem}
+.editor-tools #draw-width{width:4.5rem}
+.editor-tools #draw-color{width:3rem;padding:.2rem}
+.editor-tools #editor-tool{width:auto}
+.editor-bounds{stroke:#a971ff;filter:drop-shadow(0 0 1px #160424)}
+.editor-text-active{stroke:#00ffe1;filter:drop-shadow(0 0 1px #002e2b)}
+
+.object-menu{position:fixed;z-index:5;display:grid;gap:.25rem;padding:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:.55rem;box-shadow:0 8px 28px #0004}
+.object-menu[hidden]{display:none}
+
+@media(min-width:901px){.panel{max-height:calc(100vh - 82px);overflow:auto}.stage{align-self:start}}

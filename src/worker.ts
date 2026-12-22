@@ -1,3 +1,4 @@
+import {runShortcut} from './screenshot.js';
 import {Application,workspaceDestinations} from './application.js';
 import {browserMedia,decode,rasterHeader} from './browser-media.js';
 import {maxBytes} from './contracts.js';
@@ -8,7 +9,7 @@ import {ingest,workspaceSlots} from './intake.js';
 const menuId='send-image-to-snipar';
 const workspaceUrl=chrome.runtime.getURL('index.html');
 let openingWorkspace:Promise<void>|undefined;
-type IntakeNotice = 'sent'|'unavailable'|'unsupported'|'save-failed';
+type IntakeNotice = 'capture-cancelled'|'capture-unavailable'|'queued'|'sent'|'unavailable'|'unsupported'|'save-failed';
 
 async function workspaceContexts() {
   const contexts=await chrome.runtime.getContexts({contextTypes:['TAB']});
@@ -54,18 +55,18 @@ async function acquireImage(info:chrome.contextMenus.OnClickData,tab?:chrome.tab
   } catch {return;}
 }
 
-async function sendImage(data:string|undefined):Promise<IntakeNotice> {
+async function sendImage(data:string|undefined,name='Web image'):Promise<IntakeNotice> {
   if (!data) return 'unavailable';
   try {
     if (!rasterHeader(decode(data))) return 'unsupported';
     const app=new Application(new IndexedStore(),browserMedia,workspaceDestinations(workspaceSlots));
-    await ingest(data,'Web image',()=>app.inspect(),async intent=>{
+    const placed=await ingest(data,name,()=>app.inspect(),async intent=>{
       const state=await app.inspect();
       const result=await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
       if (!result.ok) throw new Error(result.error.code);
       return result.value;
-    });
-    return 'sent';
+    },'background');
+    return placed.layerId?'sent':'queued';
   } catch {return 'save-failed';}
 }
 
@@ -78,4 +79,9 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
     if (openingWorkspace) await openingWorkspace;
     await openWorkspace(await sendImage(await work));
   }).catch(()=>console.error('Could not show Snipak image intake result'));
+});
+
+chrome.commands.onCommand.addListener(command=>{
+  if(command!=='capture-screen') return;
+  runShortcut();
 });

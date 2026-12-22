@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {posix,resolve} from 'node:path';
 
-const roots=new Set(['manifest.json','index.html','style.css','worker.js','workspace.js','THIRD_PARTY.txt','boot.js']);
+const roots=new Set(['manifest.json','index.html','style.css','worker.js','workspace.js','THIRD_PARTY.txt','boot.js','capture.html','capture-document.js']);
 export const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export async function inventory(root,dir='') {
@@ -35,8 +35,8 @@ export async function audit(root,profile,expected) {
   const manifest=JSON.parse(await readFile(resolve(root,'manifest.json'),'utf8'));
   const {permissions,name,background,action}=manifest;
   if (manifest.manifest_version!==3 || name!==(profile==='development'?'Snipak Local QA':'Snipak') ||
-    JSON.stringify([...permissions].sort())!==JSON.stringify(['activeTab','contextMenus','scripting']) ||
-    background?.service_worker!=='worker.js' || !action?.default_title ||
+    JSON.stringify([...permissions].sort())!==JSON.stringify(['activeTab','contextMenus','desktopCapture','scripting']) ||
+    manifest.commands?.['capture-screen']?.global!==true || background?.service_worker!=='worker.js' || !action?.default_title ||
     manifest.content_security_policy?.extension_pages!=="script-src 'self'; object-src 'none'; connect-src 'none'" ||
     ['optional_permissions','host_permissions','optional_host_permissions','externally_connectable','content_scripts',
       'web_accessible_resources','sandbox','offscreen_documents'].some(key=>Object.hasOwn(manifest,key))) {
@@ -59,6 +59,26 @@ export async function audit(root,profile,expected) {
         for (const match of source.matchAll(/url\(\s*['"]?([^\s'")]+)['"]?\s*\)/gi)) ref(path,match[1]);
         if (/@import/i.test(source)) throw new Error('Stylesheet imports are not permitted.');
       }
+    }
+  }
+  if(paths.has('fonts/catalog.json')) {
+    const catalog=JSON.parse(await readFile(resolve(root,'fonts/catalog.json'),'utf8'));
+    if(catalog.version!==1||catalog.families.length<100||
+      new Set(catalog.families.map(family=>family.id)).size!==catalog.families.length) throw new Error('Invalid font catalog');
+    const listed=new Set(['fonts/catalog.json']);
+    for(const family of catalog.families) {
+      ref('manifest.json',family.notice);
+      listed.add(family.notice);
+      for(const face of family.faces) {
+        ref('manifest.json',face.path);
+        const record=records.find(asset=>asset.path===face.path);
+        if(record.sha256!==face.sha256) throw new Error('Font asset checksum mismatch: '+face.path);
+        listed.add(face.path);
+      }
+    }
+    for(const path of paths) if(path.startsWith('fonts/')&&!listed.has(path)&&
+      !(path.endsWith('/README.txt')&&listed.has(path.replace('/README.txt','/LICENSE.txt')))) {
+      throw new Error('Unexpected font asset: '+path);
     }
   }
   const bundle=await readFile(resolve(root,'workspace.js'),'utf8');

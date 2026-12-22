@@ -14,7 +14,7 @@ All rows start NOT RUN. Codex must maintain actual implementation status and evi
 | F4 | reusable full-page workspace; local project persistence, worker restart, conflict, autosave/recovery | real IDB/installed extension and failure harness |
 | F5 | canvas/per-layer crop, resize/flip/rotate/transform, numeric/keyboard controls, immutable originals, undo/redo | pure geometry, fixture pixel test, GUI parity |
 | F6 | multiple independent image and text layers; reorder, duplicate, delete, opacity, visibility, lock, no artificial editing layer caps | state reducer, UI action parity, golden fixtures |
-| F7 | bundled licensed fonts; persistent validated local font import and offline text editing; weight/style/size/color, missing/removal behavior | real FontFace + reload, malformed input and export checks |
+| F7 | bundled licensed fonts; premium validated custom font import and free offline text editing; weight/style/size/color, missing/removal behavior | real FontFace + reload, malformed input and export checks |
 | F8 | solid opaque redaction, transform-aware final-output coverage and metadata removal, editable archive warning | independent pixel/metadata canaries, actual exported raster, GUI parity |
 | F9 | PNG/JPEG/WebP qualified, dimensions, explicit fit/quality/matte/alpha, saving/clipboard, accurate format/bytes | decode actual output, format/size/digest checks, real Chrome |
 | A04 | project and font backup/import, integrity, migration, no path traversal or silent data loss | schema/archival negatives, IDB restart and upgrade tests |

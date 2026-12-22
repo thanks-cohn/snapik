@@ -1,4 +1,4 @@
-# Snipar in-process API v1
+# Snipak in-process API v1
 
 Build with `npm run build`. The SDK under `dist/sdk` is for trusted local adapters. Import `Application`, provide a `Storage` and `Media` adapter, register destination descriptors and optionally attach a `QualityPort`. Import the example browser adapters from the SDK or use the source interfaces under `src`. The SDK is not an HTTP service. A future authorized transport must scope resource reads, commands, project access and destination handles. Nothing exposes an extension messaging bridge.
 
@@ -49,3 +49,10 @@ Canvas hit testing and drag math use inverse rotation and a view transform that 
 The native context-menu adapter starts only from the extension menu's explicit image click. It uses `contextMenus`, temporary `activeTab` authorization and isolated-frame `scripting.executeScript`. A bounded fetch reads the clicked image URL without redirects and sends the original response bytes to the existing `resource.import` and `resource.deliver` commands. It also uses existing `canvas.set` and `layer.put` commands when populating an empty composition. Credentials follow same-origin fetch behavior. There are no host grants, background fetch proxy, screenshot fallback or public messaging endpoints. The worker sends a status enum to the workspace without sending the source URL. If a later intake command fails after import, the original may still be present in Local images.
 
 This keeps the command and delivery contracts available to future Chutey worker adapters. The sprint adds neither a Chutey connection nor any new external execution surface.
+
+## Additive standalone commands
+
+- `canvas.bounds` takes new `size` and integer `x` and `y` offsets relative to the previous origin, plus optional `background`. It shifts layers and secure masks together, preserves off-canvas artwork, and commits one undo snapshot. Preview pan and zoom are outside project state.
+- `layer.placeImage` takes a stored image ID and layer ID. It sizes an empty composition and adds the layer atomically. `emptyOnly` protects an existing composition from unsolicited intake.
+- `layer.reorder` accepts `front`, `back`, `forward` or `backward` for unlocked ordinary layers. Secure masks remain terminal. `layer.put` accepts drawing geometry, reversible erasures, supported blend modes, adjustments and typography fields. Existing image and text payloads retain their meaning.
+- `font.importBatch` accepts checked font bytes after local ZIP validation and publishes the validated batch in one transaction. `font.remove` rejects library removal when live or historical layers reference the face. Both require `custom-fonts`. Direct resource import independently enforces the grant for new font bytes. Archive restoration reconstructs project resources without enrolling them into the library.

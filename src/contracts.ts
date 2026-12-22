@@ -15,12 +15,25 @@ export const rect = z.strictObject({
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const geometry = {
   id, rect, rotation:z.number().min(-360).max(360), flipX:z.boolean(), flipY:z.boolean(),
-  opacity:z.number().min(0).max(1), visible:z.boolean(), locked:z.boolean()
+  opacity:z.number().min(0).max(1), visible:z.boolean(), locked:z.boolean(),
+  blend:z.enum(['source-over','multiply','screen','overlay','soft-light']).optional(),
+  adjustments:z.strictObject({brightness:z.number().min(0).max(3),contrast:z.number().min(0).max(3),
+    saturation:z.number().min(0).max(3),blur:z.number().min(0).max(40),
+    preset:z.enum(['original','grayscale','sepia','vivid','warm','cool','vintage','high-contrast','invert'])}).optional()
 };
+const point=z.tuple([z.number().min(-2).max(3),z.number().min(-2).max(3)]);
 export const layer = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('image'), ...geometry, asset:digest, crop:rect.optional()}),
   z.strictObject({kind:z.literal('text'), ...geometry, text:z.string().max(4000), color,
-    font:digest.optional(), fontSize:z.number().min(1).max(512), align:z.enum(['left','center','right'])})
+    font:digest.optional(),preset:id.optional(),
+    weight:z.int().min(100).max(900).optional(),italic:z.boolean().optional(),
+    spacing:z.number().min(-10).max(100).optional(),lineHeight:z.number().min(.6).max(4).optional(),
+    outline:color.optional(),shadow:color.optional(),
+    fontSize:z.number().min(1).max(512), align:z.enum(['left','center','right'])}),
+  z.strictObject({kind:z.literal('drawing'),...geometry, tool:z.enum(['brush','pencil','highlight','line','arrow','rectangle','ellipse']),
+    color, thickness:z.number().positive().max(128), filled:z.boolean(),
+    points:z.array(point).min(1).max(2048), erasures:z.array(z.strictObject({points:z.array(point).min(1).max(1024),
+      thickness:z.number().positive().max(128)})).max(48).optional()})
 ]);
 export const mask = z.strictObject({id, rect, color});
 export const project = z.strictObject({
@@ -51,6 +64,10 @@ const candidate = z.strictObject({mime:imageMime,quality:z.number().min(0).max(1
 const fidelity = z.strictObject({metric:z.enum(['psnr','ssim']),minimum:z.number().min(0).max(100)});
 const profile = z.strictObject({id,name:z.string().trim().min(1).max(80),profileVersion:z.literal(1),options:exportOptions});
 export const command = z.discriminatedUnion('type', [
+  op('font.importBatch',z.strictObject({files:z.array(z.strictObject({
+    data:stored.shape.data,name:z.string().min(1).max(100)
+  })).min(1).max(64)})),
+  op('font.remove',z.strictObject({id:digest})),
   op('resource.import',z.strictObject({data:stored.shape.data, name:z.string().max(100)})),
   op('resource.deliver',z.strictObject({resourceId:digest, destination:id, placement:id,
     focus:z.enum(['foreground','background','open-if-absent']), replace:z.boolean().default(false)})),
@@ -58,6 +75,8 @@ export const command = z.discriminatedUnion('type', [
   op('canvas.bounds',z.strictObject({size:dimensions,background:color.nullable().optional(),x:z.int().min(-65536).max(65536),y:z.int().min(-65536).max(65536)})),
   op('canvas.set',z.strictObject({size:dimensions, background:color.nullable()})),
   op('layer.put',layer),
+  op('layer.placeImage',z.strictObject({resourceId:digest,id,emptyOnly:z.boolean().optional()})),
+  op('layer.reorder',z.strictObject({id,target:z.enum(['front','back','forward','backward'])})),
   op('layer.remove',z.strictObject({id})),
   op('layer.move',z.strictObject({id, direction:z.union([z.literal(-1),z.literal(1)])})),
   op('redaction.put',mask),

@@ -12,11 +12,11 @@ test('packaged toolbar opens one workspace and focuses an existing workspace',as
   let workspace;
   const event={addListener(){}};
   const chrome={
-    contextMenus:{onClicked:event},
+    contextMenus:{onClicked:event},commands:{onCommand:event},
     action:{onClicked:{addListener(listener){click=listener;}}},
     runtime:{
-      onInstalled:event,
-      getURL(path){assert.equal(path,'index.html');return workspaceUrl;},
+      onInstalled:event,onMessage:event,
+      getURL(path){return 'chrome-extension://snipar/'+path;},
       async getContexts(query){
         assert.equal(query.contextTypes.join(','),'TAB');
         return workspace ? [workspace] : [];

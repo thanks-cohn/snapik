@@ -7,13 +7,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npx playwright-core install --with-deps chromium --no-shell
-      - run: echo "SNIPAR_CHROMIUM=$(node --input-type=module -e 'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r tools/font-requirements.txt
+      - run: npm run fonts:prepare
+      - name: Select Chrome for browser qualification
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "SNIPAK_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright-core install --with-deps chromium --no-shell
+            echo "SNIPAK_CHROMIUM=$(node --input-type=module -e 'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')" >> "$GITHUB_ENV"
+          fi
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
@@ -22,15 +35,16 @@ jobs:
       - run: node tools/harness.mjs replay "${RUNNER_TEMP}/snipar-trace.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: snipar-standard-unpacked
+          name: snipak-standard-unpacked
           path: |
             dist/snipar.zip
             dist/snipar.zip.sha256
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: snipar-local-qa-unpacked
+          name: snipak-local-qa-unpacked
           path: |
             dist/snipar-dev.zip
             dist/snipar-dev.zip.sha256
+            dist/SHA256SUMS.txt
           if-no-files-found: error

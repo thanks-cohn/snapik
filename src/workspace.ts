@@ -1,5 +1,7 @@
+import {readFontsZip} from './font-zip.js';
+import {presetFamilies} from './preset-catalog.js';
 import {Application, workspaceDestinations} from './application.js';
-import {browserMedia, browserQuality, canvas, paint, encode, decode} from './browser-media.js';
+import {browserMedia, browserQuality, canvas, paint, encode, decode, loadPreset} from './browser-media.js';
 import {maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
 import {ingest,workspaceSlots} from './intake.js';
 import {enclosing,layerBounds} from './editor-geometry.js';
@@ -48,7 +50,11 @@ function schedulePaint() {
       const size=view??snapshot.project.canvas;
       const ratio=Math.min(window.devicePixelRatio||1,1500/Math.max(size.width,size.height));
       const temp=canvas(Math.max(1,Math.round(size.width*ratio)),Math.max(1,Math.round(size.height*ratio)));
-      const project=next?{...snapshot.project,layers:snapshot.project.layers.map(item=>item.id===next.id?next:item)}:snapshot.project;
+      const layers=snapshot.project.layers;
+      const mask=next&&snapshot.project.masks.some(mask=>mask.id===next.id);
+      const project=next?mask?{...snapshot.project,masks:snapshot.project.masks.map(mask=>
+        mask.id===next.id?{...mask,rect:next.rect}:mask)}:{...snapshot.project,layers:layers.some(layer=>layer.id===next.id)?
+        layers.map(item=>item.id===next.id?next:item):[...layers,next]}:snapshot.project;
       await paint(temp,project,await sourceCache.resources,'contain',null,undefined,'smooth',
         view?{x:view.x*ratio,y:view.y*ratio,scale:view.scale*ratio}:undefined);
       if(viewport===view&&state===snapshot&&draftLayer===next) {
@@ -77,6 +83,9 @@ function resizeCanvas(bounds:Layer['rect'],background?:string|null) {
 }
 
 const intakeNotices:Record<string,string> = {
+  'capture-cancelled':'Screen capture was cancelled.',
+  'capture-unavailable':'The screenshot shortcut could not capture a frame. Try Capture screen, file import or paste.',
+  queued:'Image added to Incoming Images. The current composition was preserved.',
   sent:'Image sent to Snipak. Find the original in Local images and in the first available inbox slot.',
   unavailable:'Snipak could not read the original image from this page. Download it yourself, then import the file.',
   unsupported:'Snipak could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
@@ -147,12 +156,9 @@ function showSelection(kind:'layer'|'mask',id:string) {
 const shape = () => ({id:crypto.randomUUID(),rotation:0,flipX:false,flipY:false,visible:true,locked:false,opacity:1});
 async function addImage(asset:Resource) {
   if (asset.kind !== 'image') return;
-  const {width,height} = state.project.canvas;
-  const fit = Math.min(width/asset.size.width,height/asset.size.height,1);
-  const next = {...shape(), kind:'image' as const,asset:asset.id,rect:{x:0,y:0,
-    width:asset.size.width*fit,height:asset.size.height*fit}};
-  await send({type:'layer.put',payload:next});
-  selection={kind:'layer',id:next.id};
+  const id=crypto.randomUUID();
+  await send({type:'layer.placeImage',payload:{resourceId:asset.id,id}});
+  selection={kind:'layer',id};
 }
 async function place(asset:Resource,slot:string,replace=false) {
   await send({type:'resource.deliver',payload:{resourceId:asset.id,destination:asset.kind==='font'?'font-library':'workspace-inbox',
@@ -160,7 +166,14 @@ async function place(asset:Resource,slot:string,replace=false) {
 }
 async function importFile(file:Blob,name:string) {
   if (file.size > maxBytes) throw new Error('Choose a file under 24 MiB.');
-  const {layerId} = await ingest(encode(new Uint8Array(await file.arrayBuffer())),name,async()=>state,send);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(name.toLowerCase().endsWith('.zip')) {
+    if(!await app.canImportFonts()) throw new Error('Custom font archives require premium. Offline preset fonts are free.');
+    const files=readFontsZip(bytes).map(entry=>({data:encode(entry.bytes),name:entry.name.slice(0,100)}));
+    await send({type:'font.importBatch',payload:{files}});
+    return;
+  }
+  const {layerId} = await ingest(encode(bytes),name,async()=>state,send);
   if (layerId) selection={kind:'layer',id:layerId};
 }
 function labelInput(form:HTMLElement,name:string,value:string|number|boolean,options:{min?:number;max?:number;step?:number}={}) {
@@ -196,12 +209,61 @@ function selectInput(form:HTMLElement,name:string,choices:[string,string][],valu
   label.append(select);
   form.append(label);
 }
+function editableProject() {
+  return {...state.project,layers:[...state.project.layers,...state.project.masks.map(maskLayer)]};
+}
+function maskLayer(mask:Snapshot['project']['masks'][number]):Layer {
+  return {...mask,kind:'drawing',tool:'rectangle',filled:true,color:mask.color,thickness:1,
+    points:[[0,0],[1,1]],rotation:0,visible:true,locked:false,flipX:false,flipY:false,opacity:1};
+}
+function contextActions(layer:Layer,screen:{x:number;y:number}) {
+  const menu=$('object-menu');
+  const mask=state.project.masks.find(item=>item.id===layer.id);
+  menu.replaceChildren();
+  const item=(name:string,invoke:()=>void)=>{
+    menu.append(button(name,()=>{menu.hidden=true;invoke();}));
+  };
+  if(mask) {
+    const info=document.createElement('small');info.textContent='Secure redaction always stays above artwork.';
+    menu.append(info);
+    item('Delete redaction',()=>{
+      if(confirm('Remove this redaction and reveal the underlying pixels?')) {
+        void run(async()=>{await send({type:'redaction.remove',payload:{id:mask.id}});selection=undefined;});
+      }
+    });
+  } else {
+    if(!layer.locked) {
+      for(const [title,target] of [['Bring to Front','front'],['Bring Forward','forward'],
+        ['Send Backward','backward'],['Send to Back','back']] as const) {
+        item(title,()=>void run(async()=>{await send({type:'layer.reorder',payload:{id:layer.id,target}});}));
+      }
+      item('Delete',()=>void run(async()=>{await send({type:'layer.remove',payload:{id:layer.id}});selection=undefined;}));
+    }
+    item('Duplicate',()=>void run(async()=>{
+      const id=crypto.randomUUID();
+      await send({type:'layer.put',payload:{...layer,id,locked:false}});
+      selection={kind:'layer',id};
+    }));
+    item(layer.locked?'Unlock':'Lock',()=>void run(async()=>{await send({type:'layer.put',payload:{...layer,locked:!layer.locked}});}));
+  }
+  menu.hidden=false;
+  menu.style.left=Math.max(0,Math.min(screen.x,innerWidth-menu.offsetWidth-8))+'px';
+  menu.style.top=Math.max(0,Math.min(screen.y,innerHeight-menu.offsetHeight-8))+'px';
+  menu.querySelector('button')?.focus();
+}
+document.addEventListener('pointerdown',event=>{
+  if(!$('object-menu').contains(event.target as Node)) $('object-menu').hidden=true;
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!$('object-menu').hidden) {$('object-menu').hidden=true;$('drop').focus();}
+});
+
 function properties() {
-  const editor=$('properties');
+  const propertiesPanel=$('properties');
   const layer=selection?.kind==='layer'?state.project.layers.find(l=>l.id===selection?.id):undefined;
   const mask=selection?.kind==='mask'?state.project.masks.find(m=>m.id===selection?.id):undefined;
   const item=layer??mask;
-  if (!item) {editor.textContent='Select a layer or redaction.';return;}
+  if (!item) {propertiesPanel.textContent='Select a layer or redaction.';return;}
   const form=document.createElement('form');
   const grid=document.createElement('div');
   grid.className='grid';
@@ -220,14 +282,65 @@ function properties() {
       textarea.name='Text';
       textarea.maxLength=4000;
       textarea.value=layer.text;
+      textarea.onfocus=()=>editor?.textFocus(layer.id);
+      textarea.oninput=()=>drawDraft({...layer,text:textarea.value});
+      textarea.onblur=()=>{editor?.textFocus();drawDraft();};
       label.append(textarea);
       form.append(label);
       labelInput(form,'Color',layer.color);
       labelInput(form,'Font size',layer.fontSize,{min:1,max:512});
       selectInput(form,'Alignment',[['left','Left'],['center','Center'],['right','Right']],layer.align);
-      const fonts=state.resources.filter((r):r is Extract<Resource,{kind:'font'}>=>r.kind==='font'&&state.fonts.includes(r.id));
-      selectInput(form,'Font',[['','System sans-serif'],...fonts.map(f=>[f.id,f.name] as [string,string])],layer.font??'');
-    } else {
+      const fonts=state.resources.filter((r):r is Extract<Resource,{kind:'font'}>=>
+        r.kind==='font'&&(state.fonts.includes(r.id)||r.id===layer.font));
+      labelInput(form,'Weight',layer.weight??400,{min:100,max:900,step:100});
+      labelInput(form,'Italic',Boolean(layer.italic));
+      labelInput(form,'Letter spacing',layer.spacing??0,{min:-10,max:100});
+      labelInput(form,'Line height',layer.lineHeight??1.2,{min:.6,max:4,step:.1});
+      labelInput(form,'Outline',Boolean(layer.outline));
+      labelInput(form,'Outline color',layer.outline??'#ffffff').type='color';
+      labelInput(form,'Shadow',Boolean(layer.shadow));
+      labelInput(form,'Shadow color',layer.shadow??'#000000').type='color';
+      const fontLabel=document.createElement('label');
+      fontLabel.textContent='Font family';
+      const search=document.createElement('input');search.type='search';search.placeholder='Find an offline font';
+      search.setAttribute('aria-label','Search offline fonts');
+      const category=document.createElement('select');category.setAttribute('aria-label','Font category');
+      category.add(new Option('All categories',''));
+      for(const value of new Set(presetFamilies.map(family=>family.category))) category.add(new Option(value,value));
+      const font=document.createElement('select');font.name='Font';font.setAttribute('aria-label','Font family');
+      const settings=document.createElement('p');settings.textContent=presetFamilies.length+' offline families';
+      const sample=document.createElement('p');sample.textContent='The quick brown fox · 123';sample.className='font-sample';
+      let chosen=layer.font??(layer.preset?'preset:'+layer.preset:'');
+      const showPreview=async()=>{
+        const value=font.value;
+        const id=value.startsWith('preset:')?value.slice(7):undefined;
+        if(!id){sample.style.fontFamily='';return;}
+        try {
+          const family=await loadPreset(id,Number((form.elements.namedItem('Weight') as HTMLInputElement).value),
+            (form.elements.namedItem('Italic') as HTMLInputElement).checked);
+          if(value===font.value){sample.textContent='The quick brown fox · 123';sample.style.fontFamily=family;}
+        } catch {if(value===font.value) sample.textContent='Font preview unavailable.';}
+      };
+      const refresh=()=>{
+        const query=search.value.trim().toLowerCase();
+        font.replaceChildren(new Option('System sans-serif',''));
+        for(const item of presetFamilies) {
+          const value='preset:'+item.id;
+          if(value===chosen||((!category.value||category.value===item.category)&&item.name.toLowerCase().includes(query))) {
+            font.add(new Option(item.name,value));
+          }
+        }
+        for(const item of fonts) if(item.id===chosen||item.name.toLowerCase().includes(query)) font.add(new Option(item.name,item.id));
+        if(chosen&&!Array.from(font.options).some(option=>option.value===chosen)) font.add(new Option('Unavailable font (retained)',chosen));
+        font.value=chosen;
+      };
+      search.oninput=refresh;category.onchange=refresh;
+      font.onchange=()=>{chosen=font.value;void showPreview();};
+      refresh();
+      fontLabel.append(font);
+      form.append(settings,search,category,fontLabel,sample);
+
+    } else if(layer.kind==='image') {
       const asset=state.resources.find(r=>r.id===layer.asset);
       if (asset?.kind==='image') {
         const crop=layer.crop??{x:0,y:0,...asset.size};
@@ -235,6 +348,21 @@ function properties() {
         labelInput(form,'Source crop width',crop.width,{min:0.01});labelInput(form,'Source crop height',crop.height,{min:0.01});
       }
     }
+    if(layer.kind==='drawing') {
+      labelInput(form,'Color',layer.color);
+      labelInput(form,'Stroke width',layer.thickness,{min:1,max:128});
+      if(layer.tool==='ellipse'||layer.tool==='rectangle') labelInput(form,'Filled',layer.filled);
+    }
+    const effects=document.createElement('details');
+    const title=document.createElement('summary');title.textContent='Adjustments and blending';effects.append(title);
+    const a=layer.adjustments??{brightness:1,contrast:1,saturation:1,blur:0,preset:'original'};
+    for(const key of ['brightness','contrast','saturation'] as const) labelInput(effects,key,a[key],{min:0,max:3,step:.01});
+    labelInput(effects,'blur',a.blur,{min:0,max:40,step:.1});
+    selectInput(effects,'Preset',['original','grayscale','sepia','vivid','warm','cool','vintage','high-contrast','invert']
+      .map(value=>[value,value]),a.preset);
+    selectInput(effects,'Blend',[['source-over','Normal'],['multiply','Multiply'],['screen','Screen'],
+      ['overlay','Overlay'],['soft-light','Soft Light']],layer.blend??'source-over');
+    form.append(effects);
   } else if (mask) labelInput(form,'Color',mask.color);
   const save=document.createElement('button');
   save.textContent='Apply changes';
@@ -246,12 +374,28 @@ function properties() {
     void run(async()=>{
       const rect={x:n('X'),y:n('Y'),width:n('Width'),height:n('Height')};
       const color=String(values.get('Color'));
-      if (mask) await send({type:'redaction.put',payload:{...mask,rect,color}});
+      if (mask) {
+        if(JSON.stringify(rect)!==JSON.stringify(mask.rect)&&!confirm('Change the secure redaction coverage?')) return;
+        await send({type:'redaction.put',payload:{...mask,rect,color}});
+      }
       else if (layer) {
         const next:Layer={...layer,rect,locked:values.has('Locked'),visible:values.has('Visible'),
           rotation:n('Rotation'),opacity:n('Opacity'),flipX:values.has('Flip horizontally'),flipY:values.has('Flip vertically')};
+        const adjustments={brightness:n('brightness'),contrast:n('contrast'),saturation:n('saturation'),
+          blur:n('blur'),preset:values.get('Preset') as NonNullable<Layer['adjustments']>['preset']};
+        const blend=values.get('Blend') as Layer['blend'];
+        if(blend!== 'source-over'||layer.blend) next.blend=blend;
+        if(layer.adjustments||adjustments.brightness!==1||adjustments.contrast!==1||adjustments.saturation!==1||
+          adjustments.blur!==0||adjustments.preset!=='original') next.adjustments=adjustments;
+        if(next.kind==='drawing') Object.assign(next,{color,thickness:n('Stroke width'),filled:values.has('Filled')});
         if (next.kind==='text') Object.assign(next,{text:String(values.get('Text')),color,fontSize:n('Font size'),
-          align:values.get('Alignment'),font:values.get('Font')||undefined});
+          align:values.get('Alignment'),
+          preset:String(values.get('Font')).startsWith('preset:')?String(values.get('Font')).slice(7):undefined,
+          font:values.get('Font')&&!String(values.get('Font')).startsWith('preset:')?values.get('Font'):undefined,
+          weight:n('Weight')===400&&!next.weight?undefined:n('Weight'),italic:values.has('Italic')||undefined,
+          spacing:n('Letter spacing')||undefined,lineHeight:n('Line height')===1.2&&!next.lineHeight?undefined:n('Line height'),
+          outline:values.has('Outline')?String(values.get('Outline color')):undefined,
+          shadow:values.has('Shadow')?String(values.get('Shadow color')):undefined});
         if (next.kind==='image' && values.has('Source crop X')) {
           const crop={x:n('Source crop X'),y:n('Source crop Y'),width:n('Source crop width'),height:n('Source crop height')};
           const asset=state.resources.find(resource=>resource.id===next.asset);
@@ -265,6 +409,16 @@ function properties() {
   const actions=document.createElement('div');
   actions.className='actions';
   if (layer) {
+    for(const [name,degrees] of [['Rotate 90° left',-90],['Rotate 90° right',90],['Rotate 180°',180]] as const) {
+      const control=button(name,()=>void run(async()=>{
+        await send({type:'layer.put',payload:{...layer,rotation:((layer.rotation+degrees+540)%360)-180}});
+      }));
+      control.disabled=layer.locked;
+      actions.append(control);
+    }
+    if(layer.adjustments&&!layer.locked) actions.append(button('Reset adjustments',()=>void run(async()=>{
+      await send({type:'layer.put',payload:{...layer,adjustments:undefined}});
+    })));
     for (const [title,direction] of [['Raise',1],['Lower',-1]] as const) {
       actions.append(button(title,()=>void run(async()=>{await send({type:'layer.move',payload:{id:layer.id,direction}});})));
     }
@@ -281,7 +435,7 @@ function properties() {
       selection=undefined;
     });
   }));
-  editor.replaceChildren(form,actions);
+  propertiesPanel.replaceChildren(form,actions);
 }
 function drawControls() {
   const {project}=state;
@@ -331,10 +485,12 @@ function drawControls() {
   }));
   $('fonts').replaceChildren(...state.resources.flatMap(r=>{
     if (r.kind!=='font'||!state.fonts.includes(r.id)) return [];
-    const row=document.createElement('p');row.textContent=r.name;return [row];
+    const row=document.createElement('p');row.textContent=r.name+' ';
+    row.append(button('Remove from library',()=>void run(async()=>{await send({type:'font.remove',payload:{id:r.id}});})));
+    return [row];
   }));
   $('layers').replaceChildren(...[...project.layers].reverse().map(l=>{
-    const name=l.kind==='text'?l.text.trim().slice(0,35)||'Text':'Image';
+    const name=l.kind==='text'?l.text.trim().slice(0,35)||'Text':l.kind==='drawing'?l.tool[0].toUpperCase()+l.tool.slice(1):'Image';
     const entry=button(name+(l.locked?' · Locked':'')+(l.visible?'':' · Hidden'),()=>showSelection('layer',l.id));
     entry.setAttribute('aria-pressed',String(selection?.id===l.id));
     return entry;
@@ -350,6 +506,11 @@ function drawControls() {
 function importFiles(files:File[]) {
   if (files.length) void run(async()=>{for (const file of files) await importFile(file,file.name);},'Files imported.');
 }
+$<HTMLInputElement>('custom-font-files').onchange=event=>{
+  const input=event.currentTarget as HTMLInputElement;
+  importFiles(Array.from(input.files??[]));
+  input.value='';
+};
 $<HTMLInputElement>('files').onchange=event=>{
   const input=event.currentTarget as HTMLInputElement;
   importFiles(Array.from(input.files??[]));
@@ -497,9 +658,35 @@ $<HTMLFormElement>('export-form').onsubmit=event=>{
     $('asset-details').hidden=false;
   },()=>resultMessage);
 };
+$('copy-image').onclick=()=>{
+  if(!state||busy) return;
+  if(state.project.masks.length&&!confirm('Copy the current flattened redacted preview? Review the mask coverage before sharing.')) return;
+  if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined') {status('Clipboard images are unavailable. Use Export.');return;}
+  void run(async()=>{
+    const image=new Promise<Blob>((resolve,reject)=>{
+      void send({type:'export.render',payload:{size:state.project.canvas,mime:'image/png',encoding:'lossless',
+        quality:1,fit:'contain',matte:null,resampling:'smooth',colorProfile:'srgb',metadata:'strip'}})
+        .then(value=>value.output?resolve(blob(value.output)):reject(new Error('No image was rendered.')),reject);
+    });
+    await navigator.clipboard.write([new ClipboardItem({'image/png':image})]);
+  },'Copied the canvas image.');
+};
 $('capture').onclick=()=>void run(async()=>{
   await importFile(await captureFrame(),'Screen capture');
 },'Captured one frame and stopped sharing.');
+const shortcuts=globalThis.chrome?.commands;
+if(shortcuts) {
+  const button=$<HTMLButtonElement>('shortcut-settings');
+  button.hidden=false;
+  button.onclick=async()=>{
+    const assigned=(await shortcuts.getAll().catch(()=>[])).find(command=>command.name==='capture-screen')?.shortcut;
+    $('shortcut-state').textContent=assigned?'Assigned in Chrome: '+assigned:'Unassigned in Chrome. Choose an available shortcut and set its scope to Global where supported.';
+    $<HTMLDialogElement>('shortcut-dialog').showModal();
+  };
+  $('shortcut-remap').onclick=()=>void chrome.tabs.create({url:'chrome://extensions/shortcuts'}).catch(()=>{
+    $('shortcut-state').textContent='Open chrome://extensions/shortcuts in the Chrome address bar.';
+  });
+}
 const runtime=globalThis.chrome?.runtime;
 runtime?.onMessage?.addListener((message,sender)=>{
   if (sender.id===runtime.id && !sender.tab && message?.type==='snipar.image-menu-result' &&
@@ -508,11 +695,18 @@ runtime?.onMessage?.addListener((message,sender)=>{
 void (async()=>{
   try {
     state=await app.inspect();
-    editor=canvasEditor(()=>({project:state.project,resources:state.resources,
-      selected:selection?.kind==='layer'?selection.id:undefined,busy:()=>busy,resizeCanvas,
+    editor=canvasEditor(()=>({project:editableProject(),resources:state.resources,
+      selected:selection?.id,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
+      add:layer=>void run(async()=>{await send({type:'layer.put',payload:layer});selection={kind:'layer',id:layer.id};}),
       viewport:next=>{viewport=next;$('pasteboard').hidden=!next;schedulePaint();},
-      select:id=>{selection=id?{kind:'layer',id}:undefined;drawControls();},
+      select:id=>{selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},
       commit:(layer,previous)=>void run(async()=>{
+        const mask=state.project.masks.find(mask=>mask.id===previous.id);
+        if(mask) {
+          if(JSON.stringify(mask.rect)!==JSON.stringify(previous.rect)) throw new Error('The redaction changed. Try again.');
+          if(confirm('Change the secure redaction coverage?')) await send({type:'redaction.put',payload:{...mask,rect:layer.rect}});
+          return;
+        }
         if (state.project.layers.find(item=>item.id===previous.id)!==previous) {
           throw new Error('The selected layer changed. Try the action again.');
         }

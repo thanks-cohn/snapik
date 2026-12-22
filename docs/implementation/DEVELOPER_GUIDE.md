@@ -22,3 +22,19 @@ The harness uses the shipping dispatcher and browser ports with deterministic fi
 Use the Zod contract and pure reducer for domain changes. Keep browser dependencies out of the reducer and route new effects through the application port. Add an actual fixture for a new encoder, format, destination, or entitlement. The source tree contains the implementation, developer tests and tooling. The archive contains only the statically bundled workspace and MV3 assets, including dependency licensing. No checkout provider or provider credentials are required.
 
 The standard build resolves the workspace profile to an empty module with the existing free policy. The QA build substitutes the local fixture and command panel at bundle time. The compiler checks that the development module appears only in the QA input graph and that Zod is bundled with no external imports. The package audit rejects QA markers in the standard files. QA grants are session-only and start disabled. Both profiles use the same command schemas, dispatcher and project data model. See [Chrome Developer Mode test guide](MANUAL_TESTING.md).
+
+## Rebuild the offline fonts
+
+With Python 3.12 and Git LFS installed, run:
+
+```sh
+git lfs pull
+git lfs fsck
+python3 -m pip install -r tools/font-requirements.txt
+npm run fonts:prepare
+npm run package
+npm run package:dev
+(cd dist && sha256sum -c SHA256SUMS.txt)
+```
+
+The font task checks the four original archive lengths, SHA-256 values and ZIP CRCs before reading faces. It preserves glyph maps, family names and license text in compressed local WOFF2 containers. The package catalog includes per-face source and output hashes, character ranges, variable axes and notices. The WOFF2 files are generated, so source control keeps the LFS archives and reproducible tooling. The preparer preserves primary faces and excludes redundant static variants of selected variable fonts. The ordinary build reports a limited preview if prepared font files are absent. An exact package review must use the complete catalog.

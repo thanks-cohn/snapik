@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node tools/build.mjs",
+    "fonts:prepare": "python3 tools/prepare-fonts.py",
     "build:dev": "node tools/build.mjs development",
     "test": "npm run build && npm run build:dev && node --test tests/*.test.mjs",
     "harness": "node tools/harness.mjs",
@@ -16,6 +17,7 @@
     "package:dev": "npm run build:dev && node tools/package.mjs development"
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -1,11 +1,11 @@
 import {archive, canonical, command, maxProjectBytes, type Archive, type Command,
   type Output, type ExportOptions, type QualityProfile, type Project, type Resource, type Stored} from './contracts.js';
-import {edit, Rejected, requireDomain, validateReferences} from './core.js';
+import {edit, Rejected, requireDomain, validateReferences, placeImage} from './core.js';
 import {Policy, type Capability} from './policy.js';
 import {analyze,compare,optimize,type QualityPort} from './quality.js';
 
 type Delivery = Extract<Command,{type:'resource.deliver'}>['payload'];
-type Value = {resourceId?:string; delivery?:Delivery; output?:Output; qualityProfile?:QualityProfile;
+type Value = {resourceId?:string; resourceIds?:string[]; delivery?:Delivery; output?:Output; qualityProfile?:QualityProfile;
   inspection?:ReturnType<QualityPort['inspect']>; analysis?:Awaited<ReturnType<typeof analyze>>;
   comparison?:Awaited<ReturnType<typeof compare>>; estimate?:{actualBytes:number; digest:string; profile:string};
   original?:Stored; optimization?:Omit<Awaited<ReturnType<typeof optimize>>,'output'>};
@@ -54,8 +54,8 @@ export const workspaceDestinations = (slots:readonly string[]):Destination[] => 
   }
 }];
 const capabilities = {
-  'resource.import':'intake','resource.deliver':'intake','inbox.clear':'intake',
-  'canvas.set':'edit','canvas.bounds':'edit','layer.put':'edit','layer.remove':'edit','layer.move':'edit',
+  'resource.import':'intake','font.importBatch':'custom-fonts','font.remove':'custom-fonts','resource.deliver':'intake','inbox.clear':'intake',
+  'canvas.set':'edit','canvas.bounds':'edit','layer.put':'edit','layer.placeImage':'edit','layer.reorder':'edit','layer.remove':'edit','layer.move':'edit',
   'redaction.put':'edit','redaction.remove':'edit','history.undo':'edit','history.redo':'edit',
   'backup.restore':'backup','export.render':'standard-export','resource.original':'intake',
   'image.inspect':'intake','image.analyze':'intake','image.compare':'standard-export',
@@ -74,6 +74,7 @@ export class Application {
     this.destinations = new Map(destinations.map(destination=>[destination.id,destination]));
     requireDomain(this.destinations.size === destinations.length,'INVALID_REGISTRY','Destination IDs must be unique.');
   }
+  canImportFonts() {return this.policy.allows('custom-fonts');}
   discover() {
     return {apiVersion:1,operations:operationCatalog,formats:this.media.formats??[],
       destinations:[...this.destinations.values()].map(({id,kind,placements})=>({id,kind,placements}))};
@@ -197,7 +198,25 @@ export class Application {
         }
       }
       let staged:Stored[] = [];
-      if (c.type === 'resource.import') staged = [await this.media.validate(c.payload.data,c.payload.name)];
+      if (c.type === 'resource.import') {
+        staged=[await this.media.validate(c.payload.data,c.payload.name)];
+        if(staged[0].meta.kind==='font'&&!before.resources[staged[0].meta.id]) {
+          requireDomain(await this.canImportFonts(),'ENTITLEMENT_REQUIRED','Importing a new custom font requires premium. Bundled presets are free.');
+        }
+      }
+      const mayListFont=c.type==='resource.deliver'&&before.resources[c.payload.resourceId]?.meta.kind==='font'
+        ? await this.canImportFonts() : false;
+      if(c.type==='font.importBatch') {
+        let encodedBytes=0;
+        for(const item of c.payload.files) {
+          active();
+          encodedBytes+=item.data.length;
+          requireDomain(encodedBytes <= Math.ceil(32*1024*1024/3)*4+256,'RESOURCE_LIMIT','Expanded font data is too large.');
+          const font=await this.media.validate(item.data,item.name);
+          requireDomain(font.meta.kind==='font','INVALID_FONT','The package contains an invalid font.');
+          if(!staged.some(existing=>existing.meta.id===font.meta.id)) staged.push(font);
+        }
+      }
       if (c.type === 'backup.restore') {
         const input = archive.parse(c.payload);
         let bytes = 0;
@@ -230,6 +249,19 @@ export class Application {
             s.qualityProfiles[c.payload.id]=c.payload;
             value.qualityProfile=c.payload;
             break;
+          case 'font.importBatch': {
+            value.resourceIds=staged.map(font=>font.meta.id);
+            for(const id of value.resourceIds) if(!s.fonts.includes(id)) s.fonts.push(id);
+            break;
+          }
+          case 'font.remove': {
+            const id=c.payload.id;
+            requireDomain(s.fonts.includes(id),'MISSING_RESOURCE','Choose a custom font in the library.');
+            requireDomain(![s.project,...s.undo,...s.redo].some(project=>project.layers.some(layer=>
+              layer.kind==='text'&&layer.font===id)),'FONT_IN_USE','This font is referenced by the project or its undo history.');
+            s.fonts=s.fonts.filter(font=>font!==id);
+            break;
+          }
           case 'resource.import': value.resourceId = staged[0].meta.id; break;
           case 'resource.deliver': {
             const intent = c.payload;
@@ -238,6 +270,9 @@ export class Application {
             requireDomain(destination && resource && destination.kind === resource.kind &&
               (!destination.placements || destination.placements.includes(intent.placement)),
               'INVALID_DESTINATION','The destination or placement does not accept this resource.');
+            if(resource.kind==='font'&&destination.id==='font-library'&&!s.fonts.includes(resource.id)) {
+              requireDomain(mayListFont,'ENTITLEMENT_REQUIRED','Adding a custom font to the library requires premium.');
+            }
             destination.apply(s,resource,intent);
             value.delivery = intent;
             break;
@@ -262,17 +297,14 @@ export class Application {
             break;
           }
           default: {
-            const next = c.type === 'backup.restore' ? c.payload.project : edit(s.project,c);
+            const next=c.type==='backup.restore'?c.payload.project:c.type==='layer.placeImage'?
+              placeImage(s.project,s.resources,c.payload):edit(s.project,c);
             validateReferences(next,s.resources);
             s.undo.push(s.project);
             if (s.undo.length > 50) s.undo.shift();
             s.project = next;
             s.redo = [];
-            if (c.type === 'backup.restore') {
-              for (const {meta} of staged) {
-                if (meta.kind === 'font' && !s.fonts.includes(meta.id)) s.fonts.push(meta.id);
-              }
-            }
+
           }
         }
         const result = success(++s.revision,value);

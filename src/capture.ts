@@ -5,12 +5,22 @@ export async function captureFrame():Promise<Blob> {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     throw new Error('Screen capture is unavailable. Import or paste an image.');
   }
+  return frameFrom(()=>navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false}));
+}
+
+export async function captureSelectedStream(token:string):Promise<Blob> {
+  // Chromium desktopCapture uses vendor-specific constraints with the chooser token.
+  const video={mandatory:{chromeMediaSource:'desktop',chromeMediaSourceId:token}};
+  return frameFrom(()=>navigator.mediaDevices.getUserMedia({audio:false,video:video as MediaTrackConstraints}));
+}
+
+async function frameFrom(open:()=>Promise<MediaStream>):Promise<Blob> {
   const video = document.createElement('video');
   let stream:MediaStream|undefined;
   let frameCallback:number|undefined;
   let timeout:ReturnType<typeof setTimeout>|undefined;
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false});
+    stream = await open();
     video.muted = true;
     video.srcObject = stream;
     const ready = new Promise<void>(resolve=>{frameCallback=video.requestVideoFrameCallback(()=>resolve());});

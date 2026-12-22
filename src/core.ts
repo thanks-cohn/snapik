@@ -15,7 +15,7 @@ export function validateReferences(project:Project, resources:Record<string,Stor
       requireDomain(!crop || (crop.x >= 0 && crop.y >= 0 &&
         crop.x+crop.width <= image.size.width && crop.y+crop.height <= image.size.height),
         'INVALID_CROP','Crop must fit inside the original image.');
-    } else if (layer.font) {
+    } else if (layer.kind==='text'&&layer.font) {
       requireDomain(resources[layer.font]?.meta.kind === 'font','MISSING_RESOURCE','Supply the original font.');
     }
   }
@@ -49,6 +49,14 @@ export function edit(project:Project, command:Command):Project {
       requireDomain(existing && !existing.locked,'LAYER_UNAVAILABLE','Select an unlocked layer.');
       return {...project,layers:project.layers.filter(l => l.id !== command.payload.id)};
     }
+    case 'layer.reorder': {
+      const layers=[...project.layers];
+      const from=layers.findIndex(layer=>layer.id===command.payload.id);
+      requireDomain(from>=0&&!layers[from].locked,'LAYER_UNAVAILABLE','Select an unlocked layer.');
+      const target={front:layers.length-1,back:0,forward:Math.min(from+1,layers.length-1),backward:Math.max(0,from-1)};
+      layers.splice(target[command.payload.target],0,...layers.splice(from,1));
+      return {...project,layers};
+    }
     case 'layer.move': {
       const layers = [...project.layers];
       const index = layers.findIndex(l => l.id === command.payload.id);
@@ -61,4 +69,19 @@ export function edit(project:Project, command:Command):Project {
     case 'redaction.remove': return {...project,masks:project.masks.filter(m => m.id !== command.payload.id)};
     default: throw new Rejected('UNSUPPORTED','This command does not edit the project.');
   }
+}
+
+export function placeImage(project:Project,resources:Record<string,Stored>,args:{id:string;resourceId:string;emptyOnly?:boolean}):Project {
+  const asset=resources[args.resourceId]?.meta;
+  requireDomain(asset?.kind==='image','MISSING_RESOURCE','Choose a local image.');
+  const empty=!project.layers.length&&!project.masks.length;
+  requireDomain(!args.emptyOnly||empty,'DESTINATION_OCCUPIED','The current composition was preserved. Add the image from Incoming Images.');
+  requireDomain(!project.layers.some(layer=>layer.id===args.id),'LAYER_EXISTS','The layer already exists.');
+  const canvas=empty?asset.size:project.canvas;
+  const scale=Math.min(1,canvas.width/asset.size.width,canvas.height/asset.size.height,
+    32768/asset.size.width,32768/asset.size.height);
+  const width=asset.size.width*scale,height=asset.size.height*scale;
+  return {...project,canvas,background:empty?null:project.background,layers:[...project.layers,
+    {id:args.id,kind:'image',asset:asset.id,rect:{x:(canvas.width-width)/2,y:(canvas.height-height)/2,width,height},
+      rotation:0,flipX:false,flipY:false,visible:true,locked:false,opacity:1}]};
 }

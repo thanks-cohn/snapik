@@ -4,8 +4,8 @@
 
 | Build | Load unpacked directory | ZIP |
 | --- | --- | --- |
-| Standard Snipar | `dist/unpacked` | `dist/snipar.zip` |
-| Snipar Local QA | `dist/unpacked-dev` | `dist/snipar-dev.zip` |
+| Standard Snipak | `dist/unpacked` | `dist/snipar.zip` |
+| Snipak Local QA | `dist/unpacked-dev` | `dist/snipar-dev.zip` |
 
 If you have a ZIP, extract it into a permanent folder and select the directory containing `manifest.json`. To build from source, use Node 24 from `.node-version` and run:
 
@@ -21,10 +21,10 @@ The source packaging commands require `zip` and `unzip`. The prebuilt ZIPs need 
 
 1. Use Chrome 140 or later in a local profile that permits Developer Mode and unpacked extensions. Test with disposable data in a separate browser profile.
 2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose one of the directories above.
-3. Open Chrome’s Extensions menu and pin **Snipar** or **Snipar Local QA**. Click its toolbar icon.
+3. Open Chrome’s Extensions menu and pin **Snipak** or **Snipak Local QA**. Click its toolbar icon.
 4. Verify the workspace opens at a `chrome-extension://…/index.html` URL, and the extensions page reports no errors. Use **Reload** on the extensions page after rebuilding. Keep the same directory to retain the extension’s local data. Back up before moving directories or removing the extension.
 
-Both profiles declare `contextMenus`, `activeTab` and `scripting` for explicit image-menu clicks. They declare no broad host or optional permissions. Capture uses the browser’s display picker after a click on **Capture screen** and requests video only. Grant any required operating-system screen recording access through normal system settings. If the profile blocks unpacked extensions or capture, use a profile where testing is authorized. File import, paste, and drop remain available when capture is unavailable.
+Both profiles declare `contextMenus`, `activeTab` and `scripting` for explicit image-menu clicks. The global screenshot command adds `desktopCapture` in a visible, same-frame picker and capture page to transfer one consented frame to the local editor. They declare no broad host or optional permissions. Capture uses the browser’s display picker after a click on **Capture screen** and requests video only. Grant any required operating-system screen recording access through normal system settings. If the profile blocks unpacked extensions or capture, use a profile where testing is authorized. File import, paste, and drop remain available when capture is unavailable.
 
 ## Standard workspace checklist
 
@@ -35,7 +35,7 @@ Record Chrome version, OS, build checksum and pass, fail or blocked for each ite
 | Toolbar | Click once, switch tabs, then click again. Repeat after closing the workspace. | Opens a workspace, focuses it on the second click, and opens a replacement after closure. No permissions prompt. |
 | Capture | Click **Capture screen** and cancel. Repeat and select a harmless tab, window or screen supported by Chrome. | Cancel leaves the image list unchanged. Approval imports one PNG frame, ends sharing and never requests audio. |
 | Intakes and inbox | Import a JPEG, paste an image and drop a PNG. Send an asset to an occupied slot and cancel, then confirm. | Sources remain in the library. The occupied slot changes only after confirmation. |
-| Native image menu | Right-click a same-origin PNG, JPEG or WebP on an ordinary HTTPS page and choose **Send image to Snipar**. Repeat with a page or framed image that denies access. | Snipar opens or focuses and shows a status. On success, the local library preserves the fetched original and places it in the first empty inbox slot. On denial, Snipar suggests saving and importing the file. It does not take a screenshot. |
+| Native image menu | Right-click a same-origin PNG, JPEG or WebP on an ordinary HTTPS page and choose **Send image to Snipak**. Repeat with a page or framed image that denies access. | Snipak opens or focuses and shows a status. On success, the local library preserves the fetched original and places it in the first empty inbox slot. On denial, Snipak suggests saving and importing the file. It does not take a screenshot. |
 | Editing and layers | Drag an image and text layer. Resize from a corner, rotate from the round handle and Shift-drag to snap. Undo and redo after each gesture. Check a locked layer and reload. | The artwork tracks the gesture at zoom. Each completed gesture is one undo step. Locked layers remain unchanged. |
 | Crop and view | At non-default zoom, rotate an image, choose **Crop image**, and drag its green edge handles. Reverse the crop direction, undo and inspect the original. Pan with Space while dragging or **Pan**, then select **Fit**. | Crop edits source and layer bounds without modifying the original bytes. Pan and zoom do not modify the project or export. |
 | Direct text editing | Double-click text on canvas or select the layer and press Enter. Enter replacement text, apply it, undo it and try Cancel. | Applying is one undoable edit. Cancel preserves text. Clipboard text still pastes into the text editor. |
@@ -44,11 +44,11 @@ Record Chrome version, OS, build checksum and pass, fail or blocked for each ite
 | Export | With masks removed, export PNG and lossless WebP with transparency, JPEG with a matte, and lossy WebP below 100 quality. Try custom dimensions and nearest-neighbor. | Encoded dimensions and format match the selections. Measured file size matches the downloaded file. Unsupported mode requests fail explicitly. |
 | Fidelity | Import a small PNG into an empty workspace. Inspect it, then export lossless with **Compare exported pixels with the selected source** enabled. Change dimensions and repeat. | Inspection separates metadata and estimated properties. Unchanged compatible PNG shows zero changed pixels. Comparison rejects mismatched dimensions. |
 | Recovery | Save a backup, edit the workspace and restore the backup. Download an untouched original separately. | Restore recreates the saved composition. The original download preserves source bytes and metadata. |
-| Build isolation | Open the standard workspace after testing Local QA. | Standard Snipar has no premium test control. Data and grants from the separately installed Local QA extension do not carry over. |
+| Build isolation | Open the standard workspace after testing Local QA. | Standard Snipak has no premium test control. Data and grants from the separately installed Local QA extension do not carry over. |
 
 ## Local QA premium checklist
 
-Load **Snipar Local QA** from its own unpacked directory. Import a small image and open **Snipar Local QA · Premium testing** at the bottom of the workspace. Each example is editable JSON for a versioned application command. Use **Load example** after importing or changing a composition, and **Run command** to submit it.
+Load **Snipak Local QA** from its own unpacked directory. Import a small image and open **Snipak Local QA · Premium testing** at the bottom of the workspace. Each example is editable JSON for a versioned application command. Use **Load example** after importing or changing a composition, and **Run command** to submit it.
 
 1. Keep **Enable test premium** unchecked and run `image.compare` with `fidelity: true`. Expect `ENTITLEMENT_REQUIRED`. Enable the test grant, run again, and check for PSNR and SSIM. Identical images represent infinite PSNR as `null` plus `identical: true`.
 2. Run the `export.optimize` example on an unredacted composition. Inspect the chosen candidate, per-trial results, dimensions, measured byte count and digest. Use **Download optimized image** to open the actual result. Add `"byteBudget": 1` to the payload and rerun. Expect `CONSTRAINT_UNSATISFIABLE`.

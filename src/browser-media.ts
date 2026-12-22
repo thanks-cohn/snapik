@@ -1,3 +1,5 @@
+import {presetFamilies} from './preset-catalog.js';
+import {paintDrawing} from './drawing.js';
 import {dimensions, maxBytes, maxPixels, type Project, type Stored} from './contracts.js';
 import {requireDomain} from './core.js';
 import type {Format, Media,State} from './application.js';
@@ -82,6 +84,29 @@ function context(canvas:HTMLCanvasElement) {
   requireDomain(result,'RENDER_UNAVAILABLE','Canvas2D is unavailable.');
   return result;
 }
+export async function loadPreset(id:string,weight:number,italic:boolean) {
+  const preset=presetFamilies.find(family=>family.id===id);
+  requireDomain(preset,'MISSING_PRESET','This offline font is missing. Rebuild Snipak with the preset catalog.');
+  const style=italic?'italic':'normal';
+  const faces=preset.faces.filter(face=>face.style===style);
+  const available=faces.length?faces:preset.faces;
+  const cost=(face:typeof available[number])=>face.axes.wght?
+    Math.max(0,face.axes.wght[0]-weight,weight-face.axes.wght[2]):Math.abs(face.weight-weight);
+  const face=[...available].sort((a,b)=>cost(a)-cost(b))[0];
+  const family='snipak-preset-'+id+'-'+face.style+'-'+face.weight;
+  let pending=loadedFonts.get(family);
+  if(!pending) {
+    const source=globalThis.chrome?.runtime?.getURL(face.path)??new URL('/'+face.path,location.href).href;
+    const font=new FontFace(family,`url("${source}")`,{style:face.style,
+      weight:face.axes.wght?`${face.axes.wght[0]} ${face.axes.wght[2]}`:String(face.weight)});
+    pending=font.load().then(loaded=>{document.fonts.add(loaded);return loaded;});
+    loadedFonts.set(family,pending);
+    void pending.catch(()=>loadedFonts.delete(family));
+  }
+  await pending;
+  return family;
+}
+
 export type PaintView={x:number;y:number;scale:number};
 export async function paint(target:HTMLCanvasElement,project:Project,resources:State['resources'],
   fit:'contain'|'stretch'='contain',matte:string|null=null,signal?:AbortSignal,resampling:'smooth'|'nearest'='smooth',view?:PaintView) {
@@ -116,6 +141,14 @@ export async function paint(target:HTMLCanvasElement,project:Project,resources:S
       ctx.save();
       try {
         ctx.globalAlpha=layer.opacity;
+        if(layer.blend) ctx.globalCompositeOperation=layer.blend;
+        if(layer.adjustments) {
+          const a=layer.adjustments;
+          const presets={original:'',grayscale:'grayscale(1)',sepia:'sepia(1)',vivid:'saturate(1.45) contrast(1.1)',
+            warm:'sepia(.24) saturate(1.2)',cool:'sepia(.15) hue-rotate(155deg) saturate(1.1)',
+            vintage:'sepia(.45) contrast(.9)', 'high-contrast':'contrast(1.5)',invert:'invert(1)'};
+          ctx.filter=`brightness(${a.brightness}) contrast(${a.contrast}) saturate(${a.saturation}) blur(${a.blur*Math.min(scaleX,scaleY)}px) ${presets[a.preset]}`.trim();
+        }
         ctx.translate(x+width/2,y+height/2);
         ctx.rotate(layer.rotation*Math.PI/180);
         ctx.scale(layer.flipX ? -1 : 1,layer.flipY ? -1 : 1);
@@ -125,19 +158,36 @@ export async function paint(target:HTMLCanvasElement,project:Project,resources:S
             const c = layer.crop ?? {x:0,y:0,width:image.width,height:image.height};
             ctx.drawImage(image,c.x,c.y,c.width,c.height,-width/2,-height/2,width,height);
           } finally {image.close();}
+        } else if(layer.kind==='drawing') {
+          if(layer.erasures?.length) {
+            const ratio=Math.min(Math.max(scaleX,scaleY),1600/Math.max(width,height));
+            const scratch=canvas(Math.max(1,Math.ceil(width*ratio)),Math.max(1,Math.ceil(height*ratio)));
+            const local=context(scratch);
+            local.scale(scratch.width/width,scratch.height/height);
+            paintDrawing(local,layer);
+            ctx.drawImage(scratch,-width/2,-height/2,width,height);
+          } else {
+            ctx.translate(-width/2,-height/2);
+            paintDrawing(ctx,layer);
+          }
         } else {
           const font = layer.font;
           if (font) await loadFont(font,decode(resources[font].data).buffer);
           ctx.beginPath();
           ctx.rect(-width/2,-height/2,width,height);
           ctx.clip();
-          ctx.font=layer.fontSize+'px '+(font ? family(font) : 'sans-serif');
+          ctx.font=(layer.italic?'italic ':'')+(layer.weight??400)+' '+layer.fontSize+'px '+
+            (font?family(font):layer.preset?await loadPreset(layer.preset,layer.weight??400,Boolean(layer.italic)):'sans-serif');
+          ctx.letterSpacing=(layer.spacing??0)+'px';
+          if(layer.shadow){ctx.shadowColor=layer.shadow;ctx.shadowBlur=3;ctx.shadowOffsetX=2;ctx.shadowOffsetY=2;}
           ctx.fillStyle=layer.color;
           ctx.textBaseline='top';
           ctx.textAlign=layer.align;
           const left = layer.align==='left' ? -width/2 : layer.align==='right' ? width/2 : 0;
           for (const [index,line] of layer.text.split('\n').entries()) {
-            ctx.fillText(line,left,-height/2+index*layer.fontSize*1.2,width);
+            const y=-height/2+index*layer.fontSize*(layer.lineHeight??1.2);
+            if(layer.outline){ctx.strokeStyle=layer.outline;ctx.lineWidth=2;ctx.strokeText(line,left,y,width);}
+            ctx.fillText(line,left,y,width);
           }
         }
       } finally {ctx.restore();}

@@ -12,12 +12,12 @@
 | Manual quality/compression | Deterministic target-byte-size optimizer | Exact upload needs justify more sophisticated optimization |
 | Manual opaque redaction | Local assisted detection of candidates, confirmation required | Many documents benefit from suggestions, manual safety stays free |
 | Multiple image layers, text, unlimited practical normal editing | Advanced alignment/layout templates and repeated compositions | More complex designs benefit from precision/reuse |
-| Local custom fonts | Named typography and reusable brand profiles | Established personalized font collections benefit from workflows |
+| Offline preset fonts and existing referenced fonts | Custom font files and ZIPs, custom library management | Users can bring their own type collections |
 | Manual transforms and standard export presets | Versioned reusable recipes and custom export pipelines | Users can reproduce sequences and multi-project processing |
 | PNG/JPEG/WebP standard outputs | Qualified additional codecs (AVIF/TIFF etc.) | Specialized formats serve advanced workflows |
 | Local project organization, undo/redo, backup | Named snapshots, advanced search and organization, scheduled local backup if qualified | Large project collections benefit from additional organization; no charge for ordinary recovery |
 | Visual image/text composition | Local OCR, segmentation/background removal | Richer extraction and manipulation reduce manual work |
-| Text/image signatures or watermark overlays | Batch placement templates | Publisher consistency without imposing a Snipar watermark |
+| Text/image signatures or watermark overlays | Batch placement templates | Publisher consistency without imposing a Snipak watermark |
 | Free single-project programmatic command and API contracts | Reusable multi-project automation orchestration | Agents and power users automate scale without restriction on basic commands |
 
 Implementation order: P01 batch transforms/exports, reusable declarative recipes and multi-output; P02 byte-size optimization, advanced codecs, organization/templates; later qualified model-based OCR/segmentation/assisted redaction and additional workflows. Use registered capability IDs rather than hardcoded price or UI flags. All product, UI, SDK/API and job routes share authorization. No fake unlock, artificial delay, watermark, per-layer tax, forced network check or removal of free ability. Set transparent unavailable/locked/authorized states. If implementing premium feature now, unit/integration/test-profile enable it with injected resolver and actual output; production app remains free + locked qualified premium until authorized commerce. Future provider change must not require an editor rewrite.

@@ -11,25 +11,27 @@
 <header>
   <strong class="brand">Snipak</strong>
   <nav aria-label="Workspace actions">
-    <label class="button">Import files<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,.ttf,.otf,.woff,.woff2"></label>
+    <label class="button">Add image layer<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp"></label>
     <button id="capture">Capture screen</button>
+    <button id="shortcut-settings" hidden>Screenshot shortcut</button>
     <button id="undo">Undo</button><button id="redo">Redo</button>
     <button id="backup">Back up</button>
     <label class="button">Restore<input id="restore" type="file" accept=".json,application/json"></label>
+    <button id="copy-image">Copy image</button>
     <button id="export" class="primary">Export</button>
   </nav>
 </header>
 <main>
   <aside class="panel" aria-label="Inbox and layers">
-    <h2>Inbox</h2>
-    <div id="slots"></div>
+    <details><summary>Incoming Images</summary><div id="slots"></div></details>
     <h2>Local images</h2>
     <div id="assets"></div><pre id="asset-details" hidden aria-label="Image inspection"></pre>
     <h2>Fonts</h2>
+    <label class="button">Import custom fonts · Premium<input id="custom-font-files" type="file" multiple accept=".zip,.ttf,.otf,.woff,.woff2"></label>
     <div id="fonts"></div>
     <h2>Layers</h2>
     <div id="layers"></div>
-    <button id="text">Add text</button>
+    <button id="text" aria-label="Add text">Add text overlay</button>
     <h2>Redactions</h2>
     <div id="masks"></div>
     <button id="mask">Add opaque block</button>
@@ -37,6 +39,14 @@
   <section class="stage" aria-label="Project preview">
     <div class="stage-bar"><span id="descr"></span><button id="refresh">Refresh</button></div>
     <div class="actions editor-tools" aria-label="Canvas tools">
+      <label>Tool <select id="editor-tool">
+        <option value="move">Move</option><option value="brush">Brush</option><option value="pencil">Pencil</option>
+        <option value="highlight">Highlight</option><option value="eraser">Eraser</option><option value="line">Line</option>
+        <option value="arrow">Arrow</option><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option>
+      </select></label>
+      <label>Color <input id="draw-color" type="color" value="#6350df"></label>
+      <label>Width <input id="draw-width" type="number" min="1" max="128" value="5"></label>
+      <label><input id="draw-fill" type="checkbox"> Filled</label>
       <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
       <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button>
       <button id="pan-mode" aria-pressed="false">Pan</button>
@@ -44,6 +54,7 @@
       <button id="fit-all">Fit all layers</button>
       <button id="crop-mode" aria-pressed="false" disabled>Crop image</button>
     </div>
+    <div id="object-menu" class="object-menu" hidden></div>
     <div id="drop" tabindex="0" aria-label="Canvas" aria-describedby="canvas-help">
       <canvas id="pasteboard" aria-hidden="true"></canvas>
       <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
@@ -72,6 +83,14 @@
     <div id="properties">Select a layer or redaction.</div>
   </aside>
 </main>
+<dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
+  <form method="dialog"><h2 id="shortcut-title">Global screenshot shortcut</h2>
+    <p id="shortcut-state"></p>
+    <p>Chrome must be running. The shortcut opens Chrome’s consent picker for a screen or window.</p>
+    <button id="shortcut-remap" type="button">Open Chrome shortcuts</button>
+    <button>Close</button>
+  </form>
+</dialog>
 <dialog id="direct-text" aria-labelledby="direct-text-title">
   <form><h2 id="direct-text-title">Edit canvas text</h2>
     <label>Text<textarea rows="6" maxlength="4000"></textarea></label>
