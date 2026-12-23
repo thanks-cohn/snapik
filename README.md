@@ -1,15 +1,15 @@
-# Snipak
+# SNAPIK
 
 **Design baseline v0.2 — 2026-12-21**  
-Product: **Snipak** · Repository: `thanks-cohn/snapik` · Status: developer preview implementation baseline + active completion work order; this documentation update does not implement new features
+Product: **SNAPIK** · Repository: `thanks-cohn/snapik` · Status: developer preview implementation baseline + active completion work order; this documentation update does not implement new features
 
-Snipak is a local-first image capture, collection, composition, editing and export workspace, initially distributed as a Chrome Manifest V3 extension. Its full-page workspace can receive images without forcing the user to switch tabs; its independent editing core is designed to serve future UI, CLI and integration adapters.
+SNAPIK is a local-first image capture, collection, composition, editing and export workspace, initially distributed as a Chrome Manifest V3 extension. Its full-page workspace can receive images without forcing the user to switch tabs; its independent editing core is designed to serve future UI, CLI and integration adapters.
 
 **Capture. Create. Convert.**
 
 ## Active implementation handoff — ui-usability-polish
 
-**Start with [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md).** This branch continues the verified Snipak 0.2.0 preview at `0c4a0ac`. The focused follow-up addresses the Import Image label, wrapping/folding Premium font import button, and intuitive Delete-key removal of selected editable artwork. The work order is not a claim that these changes are implemented yet.
+**Start with [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md).** This branch continues the verified SNAPIK 0.2.0 preview at `0c4a0ac`. The focused follow-up requires immediate font application to focused text, direct redaction movement, visible left-side everyday editing tools, fewer unnecessary confirmations, responsive and accessible controls, the Import Image label, Delete-key removal and the exact owner-approved SNAPIK spelling. The work order is not a claim that these changes are implemented yet.
 
 ## Prior implementation handoff — product-completion (reference)
 
@@ -22,7 +22,7 @@ The original assignment is [CODEX_REQUEST.md](CODEX_REQUEST.md). This branch was
 ## Product commitments
 
 - Free is a complete editor: image intake, screenshots, direct-to-canvas intake with optional incoming-image library, cropping, transforms, image/text layering, 100+ verified offline preset font families (completion target), manual redaction, undo/redo, recovery and standard raster export with exact dimensions and quality controls. No artificial layer caps, watermarks or mandatory accounts.
-- Premium is **$4.99 USD, one-time**, using the established ReDown-style Stripe Checkout, activation and recovery flow with a separate Snipak product identity. Premium must add capabilities, not remove existing free functionality or charge for basic privacy, accessibility, reliability or access to users' work. New custom font imports are a premium feature under the current work order; existing referenced fonts and projects remain recoverable and exportable. Candidate upgrades include batch conversion, reusable automation, OCR, advanced codecs, file-size optimization and expanded project organization.
+- Premium is **$4.99 USD, one-time**, using the established ReDown-style Stripe Checkout, activation and recovery flow with a separate SNAPIK product identity. Premium must add capabilities, not remove existing free functionality or charge for basic privacy, accessibility, reliability or access to users' work. New custom font imports are a premium feature under the current work order; existing referenced fonts and projects remain recoverable and exportable. Candidate upgrades include batch conversion, reusable automation, OCR, advanced codecs, file-size optimization and expanded project organization.
 - Images, projects and fonts remain local by default; no hidden uploads, monitoring or telemetry.
 - Every operation is a documented, typed, versioned command or effect. The GUI is a client of the programmatic application, not a second implementation. An agent can discover commands, inspect safe state, create synthetic sessions, inject faults, simulate customers, replay traces, and verify outcomes through a headless harness. Real installed-browser parity is also a release gate.
 - Immutable assets, explicit project revisions, transactional persistence, reproducible rendering profiles and documented migrations make long-term maintenance possible.
