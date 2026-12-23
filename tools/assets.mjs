@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {posix,resolve} from 'node:path';
 
-const roots=new Set(['manifest.json','index.html','style.css','worker.js','workspace.js','THIRD_PARTY.txt','boot.js','capture.html','capture-document.js']);
+const roots=new Set(['icons/layer-grabber.png','manifest.json','index.html','style.css','worker.js','workspace.js','THIRD_PARTY.txt','boot.js','capture.html','capture-document.js']);
 export const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export async function inventory(root,dir='') {
@@ -34,7 +34,7 @@ export async function audit(root,profile,expected) {
   };
   const manifest=JSON.parse(await readFile(resolve(root,'manifest.json'),'utf8'));
   const {permissions,name,background,action}=manifest;
-  if (manifest.manifest_version!==3 || name!==(profile==='development'?'Snipak Local QA':'Snipak') ||
+  if (manifest.manifest_version!==3 || name!==(profile==='development'?'SNAPIK Local QA':'SNAPIK') ||
     JSON.stringify([...permissions].sort())!==JSON.stringify(['activeTab','contextMenus','desktopCapture','scripting']) ||
     manifest.commands?.['capture-screen']?.global!==true || background?.service_worker!=='worker.js' || !action?.default_title ||
     manifest.content_security_policy?.extension_pages!=="script-src 'self'; object-src 'none'; connect-src 'none'" ||
@@ -47,7 +47,7 @@ export async function audit(root,profile,expected) {
   for (const {path} of records) {
     if (/\.(?:html|css|js|svg)$/.test(path)) {
       const source=await readFile(resolve(root,path),'utf8');
-      if (/https?:\/\/[^\s"']+\.stripe\.com|PRIVATE_SOURCE_CANARY/i.test(source) ||
+      if (/\b(?:Snipak|Snipar)\b/.test(source) || /https?:\/\/[^\s"']+\.stripe\.com|PRIVATE_SOURCE_CANARY/i.test(source) ||
         (profile==='standard' && /local-premium-tools|snipar-local-development|offline-fixture/.test(source))) {
         throw new Error('Unexpected test or commerce code in '+path);
       }

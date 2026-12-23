@@ -11,7 +11,15 @@ export async function captureFrame():Promise<Blob> {
 export async function captureSelectedStream(token:string):Promise<Blob> {
   // Chromium desktopCapture uses vendor-specific constraints with the chooser token.
   const video={mandatory:{chromeMediaSource:'desktop',chromeMediaSourceId:token}};
-  return frameFrom(()=>navigator.mediaDevices.getUserMedia({audio:false,video:video as MediaTrackConstraints}));
+  return frameFrom(()=>new Promise<MediaStream>((resolve,reject)=>{
+    let expired=false;
+    const timer=setTimeout(()=>{expired=true;reject(new Error('The capture stream timed out.'));},10_000);
+    void navigator.mediaDevices.getUserMedia({audio:false,video:video as MediaTrackConstraints}).then(stream=>{
+      clearTimeout(timer);
+      if(expired) stream.getTracks().forEach(track=>track.stop());
+      else resolve(stream);
+    },error=>{clearTimeout(timer);reject(error);});
+  }));
 }
 
 async function frameFrom(open:()=>Promise<MediaStream>):Promise<Blob> {

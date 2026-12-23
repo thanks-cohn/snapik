@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Snipak",
+  "name": "SNAPIK",
   "version": "0.2.0",
   "description": "Compose, redact and export images locally.",
   "minimum_chrome_version": "140",
   "action": {
-    "default_title": "Open Snipak"
+    "default_title": "Open SNAPIK"
   },
   "background": {
     "service_worker": "worker.js"
@@ -24,7 +24,7 @@
       "suggested_key": {
         "default": "Ctrl+Shift+5"
       },
-      "description": "Capture a screen or window with Snipak",
+      "description": "Capture a screen or window with SNAPIK",
       "global": true
     }
   }

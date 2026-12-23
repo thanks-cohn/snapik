@@ -1,0 +1,831 @@
+{
+  "version": 1,
+  "seed": 41273,
+  "steps": [
+    {
+      "type": "resource.import",
+      "payload": {
+        "data": "$imageData",
+        "name": "fixture.png"
+      }
+    },
+    {
+      "type": "resource.original",
+      "payload": {
+        "resourceId": "$image"
+      }
+    },
+    {
+      "type": "resource.deliver",
+      "payload": {
+        "resourceId": "$image",
+        "destination": "workspace-inbox",
+        "placement": "slot-a",
+        "focus": "background"
+      }
+    },
+    {
+      "type": "resource.deliver",
+      "payload": {
+        "resourceId": "$image",
+        "destination": "workspace-inbox",
+        "placement": "unknown",
+        "focus": "background"
+      },
+      "expect": "INVALID_DESTINATION"
+    },
+    {
+      "type": "inbox.clear",
+      "payload": {
+        "slot": "slot-a"
+      }
+    },
+    {
+      "type": "inbox.clear",
+      "payload": {
+        "slot": "missing"
+      },
+      "expect": "INVALID_DESTINATION"
+    },
+    {
+      "type": "font.importBatch",
+      "payload": {
+        "files": [
+          {
+            "data": "$fontData",
+            "name": "fixture.ttf"
+          }
+        ]
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "font.importBatch",
+      "payload": {
+        "files": [
+          {
+            "data": "$fontData",
+            "name": "fixture.ttf"
+          }
+        ]
+      },
+      "premium": true
+    },
+    {
+      "type": "font.remove",
+      "payload": {
+        "id": "$font"
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "font.remove",
+      "payload": {
+        "id": "$font"
+      },
+      "premium": true
+    },
+    {
+      "type": "font.remove",
+      "payload": {
+        "id": "$font"
+      },
+      "expect": "MISSING_RESOURCE",
+      "premium": true
+    },
+    {
+      "type": "project.create",
+      "payload": {
+        "id": "second",
+        "title": "Second"
+      }
+    },
+    {
+      "type": "project.create",
+      "payload": {
+        "id": "second",
+        "title": "Duplicate"
+      },
+      "expect": "PROJECT_UNAVAILABLE"
+    },
+    {
+      "type": "project.rename",
+      "payload": {
+        "title": "Renamed"
+      }
+    },
+    {
+      "type": "project.open",
+      "payload": {
+        "id": "missing"
+      },
+      "expect": "PROJECT_UNAVAILABLE"
+    },
+    {
+      "type": "project.open",
+      "payload": {
+        "id": "workspace"
+      }
+    },
+    {
+      "type": "project.open",
+      "payload": {
+        "id": "workspace"
+      },
+      "expect": "PROJECT_SCOPE",
+      "project": "second"
+    },
+    {
+      "type": "canvas.set",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "background": null
+      },
+      "commandId": "repeat-canvas"
+    },
+    {
+      "type": "canvas.set",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "background": null
+      },
+      "commandId": "repeat-canvas",
+      "revision": 8
+    },
+    {
+      "type": "canvas.bounds",
+      "payload": {
+        "size": {
+          "width": 250000,
+          "height": 250000
+        },
+        "x": 0,
+        "y": 0
+      },
+      "expect": "RESOURCE_LIMIT"
+    },
+    {
+      "type": "canvas.bounds",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "x": 0,
+        "y": 0
+      },
+      "expect": "EFFECT_FAILED",
+      "effect": "storage-abort"
+    },
+    {
+      "type": "canvas.bounds",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "type": "layer.placeImage",
+      "payload": {
+        "resourceId": "$image",
+        "id": "base"
+      }
+    },
+    {
+      "type": "layer.placeImage",
+      "payload": {
+        "resourceId": "$image",
+        "id": "base"
+      },
+      "expect": "LAYER_EXISTS"
+    },
+    {
+      "type": "layer.put",
+      "payload": {
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 4,
+          "height": 4
+        },
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "visible": true,
+        "locked": false,
+        "opacity": 1,
+        "id": "text",
+        "kind": "text",
+        "text": "Fixture",
+        "color": "#222222",
+        "fontSize": 10,
+        "align": "left"
+      }
+    },
+    {
+      "type": "layer.placeBefore",
+      "payload": {
+        "id": "base",
+        "before": "text"
+      }
+    },
+    {
+      "type": "layer.placeBefore",
+      "payload": {
+        "id": "base",
+        "before": "missing"
+      },
+      "expect": "LAYER_UNAVAILABLE"
+    },
+    {
+      "type": "layer.reorder",
+      "payload": {
+        "id": "text",
+        "target": "front"
+      }
+    },
+    {
+      "type": "layer.reorder",
+      "payload": {
+        "id": "missing",
+        "target": "front"
+      },
+      "expect": "LAYER_UNAVAILABLE"
+    },
+    {
+      "type": "layer.move",
+      "payload": {
+        "id": "text",
+        "direction": -1
+      }
+    },
+    {
+      "type": "layer.move",
+      "payload": {
+        "id": "missing",
+        "direction": 1
+      },
+      "expect": "LAYER_UNAVAILABLE"
+    },
+    {
+      "type": "layer.remove",
+      "payload": {
+        "id": "text"
+      }
+    },
+    {
+      "type": "layer.remove",
+      "payload": {
+        "id": "text"
+      },
+      "expect": "LAYER_UNAVAILABLE"
+    },
+    {
+      "type": "history.undo",
+      "payload": {}
+    },
+    {
+      "type": "history.redo",
+      "payload": {}
+    },
+    {
+      "type": "redaction.put",
+      "payload": {
+        "id": "mask",
+        "rect": {
+          "x": 1,
+          "y": 1,
+          "width": 2,
+          "height": 2
+        },
+        "color": "#000000"
+      }
+    },
+    {
+      "type": "export.render",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "mime": "image/jpeg",
+        "quality": 1,
+        "fit": "contain",
+        "matte": null,
+        "encoding": "lossy"
+      },
+      "expect": "REDACTION_REQUIRES_PNG"
+    },
+    {
+      "type": "export.render",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "mime": "image/png",
+        "quality": 1,
+        "fit": "contain",
+        "matte": null,
+        "encoding": "lossless"
+      }
+    },
+    {
+      "type": "export.render",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "mime": "image/png",
+        "quality": 1,
+        "fit": "contain",
+        "matte": null,
+        "encoding": "lossless"
+      },
+      "expect": "CANCELLED",
+      "effect": "cancel"
+    },
+    {
+      "type": "export.render",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "mime": "image/png",
+        "quality": 1,
+        "fit": "contain",
+        "matte": null,
+        "encoding": "lossless"
+      },
+      "expect": "EFFECT_FAILED",
+      "effect": "render-fail"
+    },
+    {
+      "type": "redaction.remove",
+      "payload": {
+        "id": "mask"
+      }
+    },
+    {
+      "type": "image.inspect",
+      "payload": {
+        "resourceId": "$image"
+      }
+    },
+    {
+      "type": "image.analyze",
+      "payload": {
+        "resourceId": "$image"
+      }
+    },
+    {
+      "type": "image.compare",
+      "payload": {
+        "sourceId": "$image",
+        "target": {
+          "resourceId": "$image"
+        },
+        "fidelity": true
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "image.compare",
+      "payload": {
+        "sourceId": "$image",
+        "target": {
+          "resourceId": "$image"
+        },
+        "fidelity": true
+      },
+      "premium": true
+    },
+    {
+      "type": "export.estimate",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 4
+        },
+        "mime": "image/png",
+        "quality": 1,
+        "fit": "contain",
+        "matte": null,
+        "encoding": "lossless"
+      }
+    },
+    {
+      "type": "export.batch",
+      "payload": {
+        "outputs": [
+          {
+            "size": {
+              "width": 4,
+              "height": 4
+            },
+            "mime": "image/png",
+            "quality": 1,
+            "fit": "contain",
+            "matte": null,
+            "encoding": "lossless"
+          },
+          {
+            "size": {
+              "width": 4,
+              "height": 4
+            },
+            "mime": "image/jpeg",
+            "quality": 1,
+            "fit": "contain",
+            "matte": null,
+            "encoding": "lossy"
+          }
+        ]
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "export.batch",
+      "payload": {
+        "outputs": [
+          {
+            "size": {
+              "width": 4,
+              "height": 4
+            },
+            "mime": "image/png",
+            "quality": 1,
+            "fit": "contain",
+            "matte": null,
+            "encoding": "lossless"
+          },
+          {
+            "size": {
+              "width": 4,
+              "height": 4
+            },
+            "mime": "image/jpeg",
+            "quality": 1,
+            "fit": "contain",
+            "matte": null,
+            "encoding": "lossy"
+          }
+        ]
+      },
+      "premium": true
+    },
+    {
+      "type": "export.optimize",
+      "payload": {
+        "base": {
+          "size": {
+            "width": 4,
+            "height": 4
+          },
+          "fit": "contain",
+          "matte": null
+        },
+        "candidates": [
+          {
+            "mime": "image/png",
+            "quality": 1,
+            "encoding": "lossless"
+          }
+        ],
+        "fidelity": {
+          "metric": "ssim",
+          "minimum": 0.5
+        },
+        "objective": "smallest"
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "export.optimize",
+      "payload": {
+        "base": {
+          "size": {
+            "width": 4,
+            "height": 4
+          },
+          "fit": "contain",
+          "matte": null
+        },
+        "candidates": [
+          {
+            "mime": "image/png",
+            "quality": 1,
+            "encoding": "lossless"
+          }
+        ],
+        "fidelity": {
+          "metric": "ssim",
+          "minimum": 0.5
+        },
+        "objective": "smallest"
+      },
+      "premium": true
+    },
+    {
+      "type": "quality.profile.create",
+      "payload": {
+        "id": "png",
+        "name": "Fixture PNG",
+        "profileVersion": 1,
+        "options": {
+          "size": {
+            "width": 4,
+            "height": 4
+          },
+          "mime": "image/png",
+          "quality": 1,
+          "fit": "contain",
+          "matte": null,
+          "encoding": "lossless"
+        }
+      },
+      "expect": "ENTITLEMENT_REQUIRED"
+    },
+    {
+      "type": "quality.profile.create",
+      "payload": {
+        "id": "png",
+        "name": "Fixture PNG",
+        "profileVersion": 1,
+        "options": {
+          "size": {
+            "width": 4,
+            "height": 4
+          },
+          "mime": "image/png",
+          "quality": 1,
+          "fit": "contain",
+          "matte": null,
+          "encoding": "lossless"
+        }
+      },
+      "premium": true
+    },
+    {
+      "type": "quality.profile.apply",
+      "payload": {
+        "id": "missing"
+      },
+      "expect": "PROFILE_NOT_FOUND",
+      "premium": true
+    },
+    {
+      "type": "quality.profile.apply",
+      "payload": {
+        "id": "png"
+      },
+      "premium": true
+    },
+    {
+      "type": "backup.restore",
+      "payload": {
+        "archiveVersion": 1,
+        "project": {
+          "schemaVersion": 1,
+          "canvas": {
+            "width": 4,
+            "height": 4
+          },
+          "background": null,
+          "layers": [],
+          "masks": []
+        },
+        "resources": []
+      }
+    },
+    {
+      "type": "resource.import",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "resource.original",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "resource.deliver",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "inbox.clear",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "font.importBatch",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "font.remove",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "project.create",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "project.rename",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "project.open",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "canvas.set",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "canvas.bounds",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.placeImage",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.put",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.placeBefore",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.reorder",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.move",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "layer.remove",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "history.undo",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "history.redo",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "redaction.put",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "export.render",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "redaction.remove",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "image.inspect",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "image.analyze",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "image.compare",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "export.estimate",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "export.batch",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "export.optimize",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "quality.profile.create",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "quality.profile.apply",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "backup.restore",
+      "payload": {
+        "unexpected": true
+      },
+      "expect": "INVALID_REQUEST"
+    }
+  ]
+}

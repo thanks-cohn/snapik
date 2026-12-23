@@ -40,6 +40,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     const page=await open(browser);
     await page.locator('#files').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:fixture()});
     await page.locator('#status').getByText('Files imported.').waitFor();
+    await page.getByText('Canvas settings',{exact:true}).click();
     const canvas=page.locator('#canvas-form');
     await canvas.getByLabel('Width').fill('12');
     await canvas.getByLabel('Height').fill('12');
@@ -47,7 +48,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     await page.locator('#descr').getByText(/12 × 12/).waitFor();
     await page.locator('#status').getByText('Saved locally.').waitFor();
     const property=name=>page.locator('#properties').getByLabel(name,{exact:true});
-    const revision=async()=>Number((await page.locator('#descr').innerText()).split('Revision ')[1]);
+    const revision=async()=>Number(await page.locator('#descr').getAttribute('data-revision'));
     const board=page.locator('#artboard');
     await page.getByRole('button',{name:'Zoom in'}).click();
     assert.equal(await page.locator('#zoom-level').innerText(),'125%');
@@ -56,7 +57,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     let box=await board.boundingBox();
     const before=await revision();
     await drag(page,p({x:2,y:2},box),p({x:4,y:3},box));
-    await page.locator('#descr').getByText(new RegExp('Revision '+(before+1)+'$')).waitFor();
+    await page.locator('#descr[data-revision="'+(before+1)+'"]').waitFor();
     assert.equal(await revision(),before+1);
     await page.locator('#status').getByText('Saved locally.').waitFor();
     assert.ok(Math.abs(Number(await property('X').inputValue())-2)<.05);
@@ -100,6 +101,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     assert.ok((await board.boundingBox()).x>initial.x+scale/2);
     assert.equal(await revision(),beforePan);
     await page.getByRole('button',{name:'Pan',exact:true}).click();
+    await page.locator('#view-trigger').click();
     await page.getByRole('button',{name:'Fit',exact:true}).click();
     // Add a text layer and move its numeric box into the small fixture canvas.
     await page.getByRole('button',{name:'Add text'}).click();
@@ -121,7 +123,7 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     const beforeText=await revision();
     const textFrom={x:current.x+current.width/4,y:current.y+current.height/4};
     await drag(page,textFrom,{x:textFrom.x+current.width/12,y:textFrom.y});
-    await page.locator('#descr').getByText(new RegExp('Revision '+(beforeText+1)+'$')).waitFor();
+    await page.locator('#descr[data-revision="'+(beforeText+1)+'"]').waitFor();
     assert.equal(await revision(),beforeText+1);
     assert.ok(Number(await property('X').inputValue())>1.8);
   } finally {await browser.close();}
@@ -139,6 +141,7 @@ test('Ctrl+V and file drop import images into the packaged workspace',async()=>{
     await page.locator('#drop').focus();
     await page.keyboard.press('Control+v');
     await page.locator('#status').getByText('Files imported.').waitFor();
+    await page.getByText('Local images',{exact:true}).click();
     await page.getByText(/Image 1 · 4 × 4/).waitFor();
     await page.evaluate(bytes=>{
       const data=new DataTransfer();
@@ -177,14 +180,13 @@ test('native image menu adapter imports original bytes and reports denied and ma
     });
     await page.addScriptTag({content:await readFile('dist/unpacked/worker.js','utf8')});
     const registration=await page.evaluate(()=>{window.menuTest.listeners.install();return window.menuTest.item;});
-    assert.deepEqual(registration,{id:'send-image-to-snipar',title:'Send image to Snipak',contexts:['image']});
+    assert.deepEqual(registration,{id:'send-image-to-snipar',title:'Send image to SNAPIK',contexts:['image']});
     const click=path=>page.evaluate(path=>window.menuTest.listeners.menu({
       menuItemId:'send-image-to-snipar',srcUrl:location.origin+path,frameId:5},{id:7}),path);
     await click('/fixture.png');
-    await page.locator('#status').getByText(/Image sent to Snipak/).waitFor();
+    await page.locator('#status').getByText(/Image sent to SNAPIK/).waitFor();
+    await page.getByText('Local images',{exact:true}).click();
     await page.getByText(/Image 1 · 4 × 4/).waitFor();
-    await page.getByText('Incoming Images',{exact:true}).click();
-    await page.getByText(/Slot 1 · Ready/).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.menuTest.requests[0].target),{tabId:7,frameIds:[5]});
     const downloading=page.waitForEvent('download');
     page.once('dialog',dialog=>dialog.accept());
@@ -210,12 +212,14 @@ test('outside artwork stays selectable and canvas top-left expansion is transact
     await edit.getByLabel('X',{exact:true}).fill('-5');
     await edit.getByRole('button',{name:'Apply changes'}).click();
     await page.locator('#status').getByText('Saved locally.').waitFor();
+    await page.locator('#view-trigger').click();
     await page.getByRole('button',{name:'Fit all layers'}).click();
     const board=await page.locator('#artboard').boundingBox();
     const scale=board.width/4;
     const outside={x:board.x-3*scale,y:board.y+scale};
     await page.mouse.click(outside.x,outside.y);
     assert.equal(await edit.getByLabel('X',{exact:true}).inputValue(),'-5');
+    await page.getByText('Canvas settings',{exact:true}).click();
     await page.getByRole('button',{name:'Canvas Size'}).click();
     const corner=middle(await page.locator('[data-editor-handle=canvas][data-x="-1"][data-y="-1"]').boundingBox());
     await drag(page,corner,{x:corner.x-scale,y:corner.y-scale});
@@ -244,16 +248,17 @@ test('brush and non-destructive eraser are independent undoable layers',async()=
     const canvas=await page.locator('#artboard').boundingBox();
     const start={x:canvas.x+canvas.width*.3,y:canvas.y+canvas.height*.4};
     const end={x:canvas.x+canvas.width*.6,y:start.y+15};
+    await page.getByText('Drawing and selection',{exact:true}).click();
     await page.locator('#editor-tool').selectOption('brush');
     await drag(page,start,end);
     await page.locator('#layers').getByRole('button',{name:'Brush',exact:true}).waitFor();
     await page.locator('#status').getByText('Saved locally.').waitFor();
     await page.locator('#editor-tool').selectOption('eraser');
-    const before=await page.locator('#descr').innerText();
+    const before=await page.locator('#descr').getAttribute('data-revision');
     await drag(page,{x:start.x+10,y:start.y},{x:start.x+25,y:start.y+6});
     await page.locator('#status').getByText('Saved locally.').waitFor();
-    assert.notEqual(await page.locator('#descr').innerText(),before);
-    assert.equal(await page.locator('#layers button').count(),1);
+    assert.notEqual(await page.locator('#descr').getAttribute('data-revision'),before);
+    assert.equal(await page.locator('#layers .layer-name').count(),1);
     await page.locator('#editor-tool').selectOption('rectangle');
     await page.locator('#draw-fill').check();
     await drag(page,{x:end.x-20,y:end.y-20},{x:end.x+20,y:end.y+20});
@@ -288,6 +293,7 @@ test('selection bounds constrain fill and can resize the document',async()=>{
     const board=await page.locator('#artboard').boundingBox();
     const a={x:board.x+board.width*.2,y:board.y+board.height*.2};
     const b={x:board.x+board.width*.5,y:board.y+board.height*.5};
+    await page.getByText('Drawing and selection',{exact:true}).click();
     await page.locator('#editor-tool').selectOption('ellipse-select');
     await drag(page,a,b);
     await page.locator('.marquee').waitFor();

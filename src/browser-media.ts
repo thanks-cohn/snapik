@@ -86,7 +86,7 @@ function context(canvas:HTMLCanvasElement) {
 }
 export async function loadPreset(id:string,weight:number,italic:boolean) {
   const preset=presetFamilies.find(family=>family.id===id);
-  requireDomain(preset,'MISSING_PRESET','This offline font is missing. Rebuild Snipak with the preset catalog.');
+  requireDomain(preset,'MISSING_PRESET','This offline font is missing. Rebuild SNAPIK with the preset catalog.');
   const style=italic?'italic':'normal';
   const faces=preset.faces.filter(face=>face.style===style);
   const available=faces.length?faces:preset.faces;

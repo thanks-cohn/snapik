@@ -40,12 +40,12 @@ test('offline presets and paid custom font ZIPs use the original face and centra
     const standard=await workspace('unpacked');
     await standard.getByRole('button',{name:'Add text',exact:true}).click();
     await standard.locator('#status').getByText('Saved locally.').waitFor();
+    await standard.getByText('Browse offline fonts',{exact:true}).click();
     await standard.getByLabel('Search offline fonts').fill('Inter');
     await standard.getByLabel('Font family',{exact:true}).selectOption('preset:'+candidate.id);
+    await standard.locator('#status').getByText('Font applied and saved locally.').waitFor();
     await standard.waitForFunction(()=>[...document.fonts].some(face=>
       face.family.startsWith('snipak-preset-inter')&&face.status==='loaded'));
-    await standard.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
-    await standard.locator('#status').getByText('Saved locally.').waitFor();
     const input={name:'test-fonts.zip',mimeType:'application/zip',buffer:Buffer.from(zipped)};
     await standard.locator('#custom-font-files').setInputFiles(input);
     await standard.locator('#status').getByText(/archives require premium/).waitFor();
@@ -53,7 +53,7 @@ test('offline presets and paid custom font ZIPs use the original face and centra
     await standard.locator('#status').getByText(/new custom font requires premium/).waitFor();
 
     const qa=await workspace('unpacked-dev');
-    await qa.getByText('Snipak Local QA · Premium testing').click();
+    await qa.getByText('SNAPIK Local QA · Premium testing').click();
     const grant=qa.getByRole('checkbox',{name:'Enable test premium'});
     await grant.check();
     await qa.locator('#custom-font-files').setInputFiles({...input,buffer:Buffer.from(hostile)});
@@ -62,12 +62,12 @@ test('offline presets and paid custom font ZIPs use the original face and centra
     await qa.locator('#status').getByText(/ZIP directory is missing/).waitFor();
     await qa.locator('#custom-font-files').setInputFiles(input);
     await qa.locator('#status').getByText('Files imported.').waitFor();
+    await qa.getByText('Custom fonts',{exact:true}).click();
     await qa.locator('#fonts').getByText(/Inter.woff2/).waitFor();
     await qa.getByRole('button',{name:'Add text',exact:true}).click();
     await qa.locator('#status').getByText('Saved locally.').waitFor();
     await qa.getByLabel('Font family',{exact:true}).selectOption({label:'Inter.woff2'});
-    await qa.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
-    await qa.locator('#status').getByText('Saved locally.').waitFor();
+    await qa.locator('#status').getByText('Font applied and saved locally.').waitFor();
     await grant.uncheck();
     await qa.locator('#properties textarea').fill('Still editable');
     await qa.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
@@ -90,7 +90,7 @@ test('owner ZIP imports all 40 faces and stays available after QA reload',
       return route.fulfill({contentType:types[name],body:await readFile('dist/unpacked-dev/'+name)});
     });
     await page.goto('http://localhost:47871/');
-    await page.getByText('Snipak Local QA · Premium testing').click();
+    await page.getByText('SNAPIK Local QA · Premium testing').click();
     await page.getByRole('checkbox',{name:'Enable test premium'}).check();
     const start=performance.now();
     await page.locator('#custom-font-files').setInputFiles('assets/fonts/google-fonts-final.zip');

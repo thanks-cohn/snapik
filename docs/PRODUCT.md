@@ -1,8 +1,8 @@
-# Product requirements — Snipak (proposal v0.1)
+# Product requirements — SNAPIK (proposal v0.1)
 
 ## Purpose
 
-Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. The free workflow remains independent of payment services; premium is a one-time $4.99 USD Stripe purchase for additive capabilities only. Do not turn Snipak into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
+Reduce the time between acquiring an image and producing a useful finished image. The single product purpose is image intake, composition, editing and export. Target creators, students, support staff, developers, researchers and ordinary desktop users. Optimize for the familiar workflow: acquire → collect → compose → export. No advertising, watermarks, forced registration, remote image processing or unsolicited capture. The free workflow remains independent of payment services; premium is a one-time $4.99 USD Stripe purchase for additive capabilities only. Do not turn SNAPIK into a browser monitoring product, general-purpose productivity suite or heavyweight photo editor.
 
 ## Required free scope (F1–F9)
 
@@ -22,7 +22,7 @@ The first public production release MUST meet these requirements; small internal
 
 ## Intake interaction contract
 
-- Context menu: image → Send image to Snipak. Populate an empty canvas directly or keep the source in Incoming Images until the user adds it to an existing composition. For failed/unsupported remote retrieval, explain and offer manual paste/download/import. Do not bypass origin access or scrape the page.
+- Context menu: image → Send image to SNAPIK. Populate an empty canvas directly or keep the source in Incoming Images until the user adds it to an existing composition. For failed/unsupported remote retrieval, explain and offer manual paste/download/import. Do not bypass origin access or scrape the page.
 - Global capture: two named commands, suggested Ctrl+Shift+1 and Ctrl+Shift+2 where supported (actual assignment controlled through Chrome shortcuts). Command identifies destination slot, then requests desktop/window or tab capture; picker and platform authorization remain visible. Cancel leaves prior state untouched. A dedicated visible-tab action may use tab capture where authorized.
 - Toolbar: open workspace, inspect slot status or start explicit capture.
 - Click-and-hold: configurable duration (proposed 600 ms; validate UX), trigger only on eligible images on opted-in origins, use movement threshold and cancel on pointer release before threshold, scrolling, navigation, second pointer or Esc; never capture globally outside supported pages. Provide alternative context-menu/keyboard workflow. Do not intercept ordinary downloads, text selections or clicks on controls.

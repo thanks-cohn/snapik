@@ -5,18 +5,36 @@ import {Application,workspaceDestinations} from './application.js';
 import {IndexedStore} from './indexed-store.js';
 import {ingest,workspaceSlots} from './intake.js';
 
+function chooseScreen() {
+  return new Promise<string>((resolve,reject)=>{
+    let finished=false;
+    const timeout=setTimeout(()=>{
+      if(finished) return;
+      finished=true;
+      chrome.desktopCapture.cancelChooseDesktopMedia(request);
+      reject(new Error('The picker timed out.'));
+    },120_000);
+    const request=chrome.desktopCapture.chooseDesktopMedia(['screen','window'],token=>{
+      if(finished) return;
+      finished=true;
+      clearTimeout(timeout);
+      if(chrome.runtime.lastError) reject(new Error('The picker is unavailable.'));
+      else resolve(token);
+    });
+  });
+}
+
 async function start() {
   const nonce=location.hash.slice(1);
-  if(!nonce||!chrome.runtime?.sendMessage) return;
+  let composition:string|undefined;
   let notice='capture-unavailable';
   try {
-    const answer=await chrome.runtime.sendMessage({type:'snipak.authorize-screenshot',nonce});
-    if(!answer?.approved) return;
-    const token=await new Promise<string>((resolve,reject)=>chrome.desktopCapture.chooseDesktopMedia(['screen','window'],
-      streamId=>chrome.runtime.lastError?reject(new Error('Picker unavailable')):resolve(streamId)));
+    if(!nonce||!chrome.runtime?.sendMessage) throw new Error('Open capture from the screenshot shortcut.');
+    const reviewed=await chrome.runtime.sendMessage({type:'snipak.authorize-screenshot',nonce});
+    if(!reviewed?.approved) throw new Error('The shortcut request expired.');
+    const token=await chooseScreen();
     if(!token) notice='capture-cancelled';
     else {
-      // The chooser token is bound to this extension page. Consume it in this page immediately.
       const image=await captureSelectedStream(token);
       if(image.size>maxBytes) throw new Error('Capture exceeds image byte limit.');
       const app=new Application(new IndexedStore(),browserMedia,workspaceDestinations(workspaceSlots));
@@ -25,10 +43,26 @@ async function start() {
         const result=await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
         if(!result.ok) throw new Error(result.error.code);
         return result.value;
-      },'background');
-      notice=placed.layerId?'sent':'queued';
+      },'new-composition');
+      composition=placed.projectId;
+      if(!composition) throw new Error('The captured composition could not be saved.');
+      const editor=new URL(chrome.runtime.getURL('index.html'));
+      editor.searchParams.set('project',composition);
+      editor.hash='image-sent';
+      // Target a normal window. The picker popup must never become the editor.
+      const windows=await chrome.windows.getAll({windowTypes:['normal']});
+      const target=windows.find(window=>window.focused)??windows[0];
+      if(target?.id!==undefined) {
+        await chrome.tabs.create({windowId:target.id,url:editor.href});
+        await chrome.windows.update(target.id,{focused:true}).catch(()=>{});
+      } else await chrome.windows.create({url:editor.href,type:'normal',focused:true});
+      notice='sent';
     }
-  } catch {}
-  location.replace(chrome.runtime.getURL('index.html')+'#image-'+notice);
+  } catch {
+    if(composition) notice='capture-saved';
+  } finally {
+    await chrome.runtime.sendMessage({type:'snipar.image-menu-result',notice}).catch(()=>{});
+    window.close();
+  }
 }
 void start();

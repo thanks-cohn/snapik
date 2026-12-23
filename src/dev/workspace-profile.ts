@@ -33,11 +33,11 @@ async function example(app:Application, type:Operation) {
   }
 }
 
-export function mountWorkspaceTools(app:Application,onChanged:()=>Promise<void>) {
+export function mountWorkspaceTools(getApp:()=>Application,onChanged:()=>Promise<void>) {
   const panel = document.createElement('details');
   panel.id = 'local-premium-tools';
   const title = document.createElement('summary');
-  title.textContent = 'Snipak Local QA · Premium testing';
+  title.textContent = 'SNAPIK Local QA · Premium testing';
   const description = document.createElement('p');
   description.textContent = 'Offline test grants start disabled and reset on reload. Import a small image before running fidelity comparisons.';
   const grantLabel = document.createElement('label');
@@ -90,7 +90,7 @@ export function mountWorkspaceTools(app:Application,onChanged:()=>Promise<void>)
   load.onclick = async () => {
     const type = operation.value as Operation;
     try {
-      const next = await example(app,type);
+      const next = await example(getApp(),type);
       if (operation.value === type) payload.value = JSON.stringify(next,null,2);
     } catch {
       resultView.textContent = 'Could not read workspace state.';
@@ -106,6 +106,7 @@ export function mountWorkspaceTools(app:Application,onChanged:()=>Promise<void>)
     resultView.textContent = 'Running command…';
     try {
       const input:unknown = JSON.parse(payload.value);
+      const app=getApp();
       const snapshot = await app.inspect();
       const result = await app.dispatch({apiVersion:1,commandId:crypto.randomUUID(),
         expectedRevision:snapshot.revision,type,payload:input});

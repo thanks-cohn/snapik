@@ -10,7 +10,7 @@ try {
   const page=await browser.newPage();
   await page.route('http://localhost:47834/**',async route=>{
     const path=new URL(route.request().url()).pathname;
-    if(path==='/') return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Snipar benchmark</title>'});
+    if(path==='/') return route.fulfill({contentType:'text/html',body:'<!doctype html><title>SNAPIK benchmark</title>'});
     if(!/^\/sdk\/[\w.-]+\.js$/.test(path)) return route.abort();
     return route.fulfill({contentType:'text/javascript',body:await readFile('dist'+path)});
   });

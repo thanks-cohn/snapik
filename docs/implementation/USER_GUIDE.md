@@ -1,14 +1,14 @@
-# Using Snipak
+# Using SNAPIK
 
 ## Install locally
 
-With Node 24, run `npm ci` and `npm run package` from the checkout. In Chrome or Chromium, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select `dist/unpacked`. Open Snipak through its toolbar action. The ZIP is a verified archive of the same unpacked files. Installation requires a profile that permits unpacked extensions. For the separate premium-testing build, setup steps and verification checklist, see [Chrome Developer Mode test guide](MANUAL_TESTING.md).
+With Node 24, run `npm ci` and `npm run package` from the checkout. In Chrome or Chromium, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, then select `dist/unpacked`. Open SNAPIK through its toolbar action. The ZIP is a verified archive of the same unpacked files. Installation requires a profile that permits unpacked extensions. For the separate premium-testing build, setup steps and verification checklist, see [Chrome Developer Mode test guide](MANUAL_TESTING.md).
 
 ## Compose and inspect
 
-- Import PNG, JPEG, or WebP through **Import files**, paste an image, or drop files on the canvas. The first image fills an empty composition at its decoded size. Later imported images stay in the local image list. Use **Add layer** or route them to either inbox slot. Replacing an occupied slot asks for confirmation and does not erase the original.
-- Use **Capture screen** to request the browser's consent picker. Snipak requests video only and attempts to import a single frame before stopping sharing. If unavailable or denied, use a file or paste. This capture path still needs interactive browser qualification.
-- Right-click a supported web image and select **Send image to Snipak**. Snipak opens or focuses and imports the fetched bytes. If Chrome or the site denies access, download the image yourself and import the file.
+- Import PNG, JPEG, or WebP through **Import Image**, paste an image, or drop files on the canvas. The first image fills an empty composition at its decoded size. Later imported images stay in the local image list. Use **Add layer** or route them to either inbox slot. Replacing an occupied slot asks for confirmation and does not erase the original.
+- Use **Capture screen** to request the browser's consent picker. SNAPIK requests video only and attempts to import a single frame before stopping sharing. If unavailable or denied, use a file or paste. This capture path still needs interactive browser qualification.
+- Right-click a supported web image and select **Send image to SNAPIK**. SNAPIK opens or focuses and imports the fetched bytes. If Chrome or the site denies access, download the image yourself and import the file.
 - Drag an image or text layer to move it. Use a corner handle to resize or the handle above the selection to rotate. Shift snaps rotation to 15-degree steps. Select **Crop image** and drag an edge handle to trim or reveal the original source. The numeric properties are still available.
 - Use **+**, **−**, **Fit**, or Ctrl/Cmd-wheel to zoom. Use **Pan**, Space-drag or middle-button drag to move the view. Double-click a text layer or press Enter with it selected to edit. Use Ctrl/Cmd+Z to undo, or add Shift to redo.
 - Select a layer and enter its position, dimensions, rotation, flips, opacity or source crop. Apply changes with the form button. Use **Raise**, **Lower**, **Duplicate**, **Remove**, **Undo**, and **Redo** as needed. A locked layer can be unlocked through its properties. Text supports explicit line breaks, font size, color, and alignment.
@@ -34,7 +34,7 @@ Changes persist locally in the browser profile. Open a backup with **Restore** t
 
 Choose **Brush**, **Pencil**, **Highlight**, **Line**, **Arrow**, **Rectangle**, or **Ellipse**, then drag on the canvas. Each mark is a separate layer. Select a drawing layer and use **Eraser** to remove pixels from that drawing only. Right-click an object for stacking and layer actions. Secure redactions stay above normal objects and ask for confirmation when moved or removed. **Copy image** copies the flattened canvas as PNG with the same redaction rules as export.
 
-**Screenshot shortcut** shows the shortcut currently assigned by Chrome and opens Chrome’s remapping page. Chrome must be running, and the browser still asks you to choose a screen or window. If the OS or Chrome blocks it, use **Capture screen**, paste, or file import. A global capture or web image fills an empty canvas or opens a separate composition if the current one contains artwork. The original is also available under Local images.
+**Screenshot shortcut** shows the shortcut currently assigned by Chrome and opens Chrome’s remapping page. Chrome must be running, and the browser still asks you to choose a screen or window. If the OS or Chrome blocks it, use **Capture screen**, paste, or file import. A global capture creates a separate composition and opens it in a new editor browser tab after successful local storage. A web image may use an empty composition or land in a separate composition. The original is also available under Local images.
 
 The preset picker uses bundled font files offline. Edit text on the canvas or in the side panel. Both edit the same text layer. The Local QA build can temporarily enable premium custom import. Existing project fonts still render after the QA grant is disabled.
 
@@ -42,4 +42,4 @@ Use **Rectangular selection**, **Elliptical selection**, or **Lasso selection** 
 
 **Quality tools** provides local premium previews for PSNR/SSIM, target-size optimization, multiple output formats, and PNG profiles. These controls are testable with the Local QA grant. No checkout is connected. Standard Export and Copy Image remain free.
 
-Use the header’s **Composition** picker to switch named documents, **New** to open a blank composition, and **Rename** to set its title. Each composition retains its own undo history. A web image or global screenshot opens a separate composition when the current one contains artwork, leaving the previous composition in the picker. File imports, drop and paste are explicit layer additions to the selected composition. Backups export the current composition, so back up each important project separately before uninstalling or clearing storage.
+Use the header’s **Composition** picker to switch named documents, **New** to open a blank composition, and **Rename** to set its title. Each composition retains its own undo history. A global screenshot always opens a separate composition. A web image opens a separate composition when the current one contains artwork, leaving the previous composition in the picker. File imports, drop and paste are explicit layer additions to the selected composition. Backups export the current composition, so back up each important project separately before uninstalling or clearing storage.

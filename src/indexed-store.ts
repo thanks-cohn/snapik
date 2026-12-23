@@ -28,7 +28,7 @@ export class IndexedStore implements Storage {
       read.onsuccess = () => {
         try {
           const state:State = read.result ?? initialState();
-          requireDomain(state.schemaVersion === 1,'UNSUPPORTED_VERSION','This workspace requires a newer Snipar.');
+          requireDomain(state.schemaVersion === 1,'UNSUPPORTED_VERSION','This workspace requires a newer SNAPIK.');
           value = apply(state);
           if (mode === 'readwrite') store.put(state,'current');
         } catch (error) {

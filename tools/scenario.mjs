@@ -25,7 +25,7 @@ export async function scenario() {
     const page = await browser.newPage();
     await page.route('http://localhost:47831/**', async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (path === '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Snipar fixture</title>'});
+      if (path === '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><title>SNAPIK fixture</title>'});
       if (!/^\/sdk\/[\w.-]+\.js$/.test(path)) return route.abort();
       return route.fulfill({contentType:'text/javascript',body:await readFile('dist'+path)});
     });

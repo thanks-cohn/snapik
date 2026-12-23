@@ -75,7 +75,9 @@ export function edit(project:Project, command:Command):Project {
       if (target >= 0 && target < layers.length) [layers[index],layers[target]] = [layers[target],layers[index]];
       return {...project,layers};
     }
-    case 'redaction.put': return {...project,masks:[...project.masks.filter(m => m.id !== command.payload.id), command.payload]};
+    case 'redaction.put': return {...project,masks:project.masks.some(mask=>mask.id===command.payload.id)
+      ? project.masks.map(mask=>mask.id===command.payload.id?command.payload:mask)
+      : [...project.masks,command.payload]};
     case 'redaction.remove': return {...project,masks:project.masks.filter(m => m.id !== command.payload.id)};
     default: throw new Rejected('UNSUPPORTED','This command does not edit the project.');
   }

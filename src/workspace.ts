@@ -3,7 +3,7 @@ import {readFontsZip} from './font-zip.js';
 import {presetFamilies} from './preset-catalog.js';
 import {Application, workspaceDestinations} from './application.js';
 import {browserMedia, browserQuality, canvas, paint, encode, decode, loadPreset} from './browser-media.js';
-import {maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
+import {canonical,maxBytes, maxProjectBytes, type Command, type ExportOptions, type Layer, type Output, type Resource} from './contracts.js';
 import {ingest,workspaceSlots} from './intake.js';
 import {enclosing,layerBounds} from './editor-geometry.js';
 import {canvasEditor} from './canvas-editor.js';
@@ -12,7 +12,45 @@ import {IndexedStore} from './indexed-store.js';
 import {mountWorkspaceTools,workspacePolicy} from './workspace-profile.js';
 
 const slots = workspaceSlots;
-const app = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),workspacePolicy,browserQuality);
+const rootApp = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),workspacePolicy,browserQuality);
+let app=rootApp,projectId='workspace';
+let serial:Promise<boolean>|undefined;
+let writes=0;
+const transactionIds=new Set(rootApp.discover().operations.filter(op=>op.mode==='transaction').map(op=>op.id));
+const closedTabs=new Set<string>();
+let closingId:string|undefined;
+let fontRunning=0;
+let fontRequest:{project:string;layer:string;value:string;field:HTMLSelectElement}|undefined;
+type PropertyDraft={form:HTMLFormElement;apply:()=>Promise<void>;takeFont:(layer:Layer)=>void};
+const draftForms=new Map<string,PropertyDraft>();
+const formKey=(id=selection?.id)=>projectId+'/'+(id??'');
+const dirtyHere=()=>[...draftForms.keys()].some(key=>key.startsWith(projectId+'/'))||Boolean(editor?.textDraft());
+const unload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+let watchingUnload=false;
+function reflectDirty(){
+  const dirty=dirtyHere()||writes>0||Boolean(fontRequest)||fontRunning>0||Boolean(editor?.hasGesture());
+  if(dirty!==watchingUnload) {
+    watchingUnload=dirty;
+    if(dirty) addEventListener('beforeunload',unload);
+    else removeEventListener('beforeunload',unload);
+  }
+  $('save-state').textContent=busy?'Working…':dirty?'Unsaved changes':'Saved locally';
+  $('save').toggleAttribute('data-dirty',dirty);
+}
+async function bindProject(id:string) {
+  const bound=rootApp.forProject(id);
+  const snapshot=await bound.inspect();
+  app=bound;projectId=id;state=snapshot;selection=undefined;
+  $('workspace').hidden=false;$('closed-view').hidden=true;
+  closedTabs.delete(id);
+  const url=new URL(location.href);url.searchParams.set('project',id);
+  history.replaceState(null,'',url);
+  editor?.reset();
+}
+async function refreshProjects() {
+  const catalog=await rootApp.listProjects();
+  projectList={...catalog,selected:catalog.projects.find(project=>project.id===projectId)??catalog.selected};
+}
 type Snapshot = Awaited<ReturnType<typeof app.inspect>>;
 type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'payload'> : never : never;
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
@@ -33,6 +71,7 @@ let sourceCache:{revision:number;resources:Promise<Record<string,Awaited<ReturnT
 
 function drawDraft(layer?:Layer) {
   draftLayer=layer;
+  if(state) reflectDirty();
   if(!layer) $('draft-preview').hidden=true;
   schedulePaint();
 }
@@ -89,10 +128,11 @@ const intakeNotices:Record<string,string> = {
   'capture-cancelled':'Screen capture was cancelled.',
   'capture-unavailable':'The screenshot shortcut could not capture a frame. Try Capture screen, file import or paste.',
   queued:'Image added to Incoming Images. The current composition was preserved.',
-  sent:'Image sent to Snipak. Find the original in Local images and in the first available inbox slot.',
-  unavailable:'Snipak could not read the original image from this page. Download it yourself, then import the file.',
-  unsupported:'Snipak could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
-  'save-failed':'Snipak could not complete image intake. Check Local images before retrying or import a saved file.'
+  'capture-saved':'Screenshot saved. Reopen it from the composition list.',
+  sent:'Image sent to SNAPIK. Find the original in Local images and in the first available inbox slot.',
+  unavailable:'SNAPIK could not read the original image from this page. Download it yourself, then import the file.',
+  unsupported:'SNAPIK could not identify a supported PNG, JPEG or WebP image. Try a supported file.',
+  'save-failed':'SNAPIK could not complete image intake. Check Local images before retrying or import a saved file.'
 };
 function handleNotice(notice:string) {
   if (!Object.hasOwn(intakeNotices,notice)) return;
@@ -107,24 +147,69 @@ function showNotice() {
 }
 
 async function send(intent:Intent) {
-  const result = await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
-  if (!result.ok) throw new Error(result.error.message);
-  state = await app.inspect();
-  return result.value;
+  const writesState=transactionIds.has(intent.type);
+  if(writesState) {writes++;reflectDirty();}
+  try {
+    const result=await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
+    if (!result.ok) throw new Error(result.error.message);
+    state=await app.inspect();
+    return result.value;
+  } finally {
+    if(writesState){writes--;reflectDirty();}
+  }
 }
-async function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.') {
-  if (busy || !state) return;
+function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.') {
+  if (busy || !state) {status('Please wait for the current action to finish.');return Promise.resolve(false);}
   busy = true;
   status('Working…');
-  try {
-    await task();
-    projectList=await app.listProjects();
-    drawControls();
-    await preview();
-    status(typeof message==='function'?message():message);
-  } catch (error) {
-    status(error instanceof Error ? error.message : 'The operation could not be completed.');
-  } finally {busy=false;showNotice();}
+  const execute=async()=>{
+    try {
+      await task();
+      await refreshProjects();
+      drawControls();
+      await preview();
+      status(typeof message==='function'?message():message);
+      return true;
+    } catch (error) {
+      status(error instanceof Error ? error.message : 'The operation could not be completed.');
+      return false;
+    } finally {
+      busy=false;serial=undefined;reflectDirty();
+      if(fontRequest) void drainFonts();
+      else showNotice();
+    }
+  };
+  serial=execute();
+  reflectDirty();
+  return serial;
+}
+async function drainFonts() {
+  if (busy||!fontRequest) return;
+  const request=fontRequest; fontRequest=undefined;
+  if(request.project!==projectId){status('The composition changed. Choose the font again.');return;}
+  fontRunning++;
+  let superseded=false;
+  const ok=await run(async()=>{
+    const layer=state.project.layers.find(layer=>layer.id===request.layer);
+    if(layer?.kind!=='text'||layer.locked) throw new Error('Select an unlocked text layer.');
+    const preset=request.value.startsWith('preset:')?request.value.slice(7):undefined;
+    const font=preset?undefined:request.value||undefined;
+    if(layer.font===font&&layer.preset===preset) return;
+    const revision=state.revision;
+    if(preset) await loadPreset(preset,layer.weight??400,Boolean(layer.italic));
+    if(fontRequest?.project===request.project&&fontRequest.layer===request.layer){superseded=true;return;}
+    if(state.revision!==revision||projectId!==request.project) throw new Error('The composition changed. Choose the font again.');
+    await send({type:'layer.put',payload:{...layer,font,preset}});
+    const updated=state.project.layers.find(item=>item.id===layer.id);
+    if(updated) draftForms.get(formKey(layer.id))?.takeFont(updated);
+    editor?.updateTextLayer(updated);
+  },()=>superseded?'Applying the latest font choice…':'Font applied and saved locally.');
+  fontRunning--;
+  reflectDirty();
+  if(!ok&&request.field.isConnected&&!fontRequest) {
+    const saved=state.project.layers.find(layer=>layer.id===request.layer);
+    if(saved?.kind==='text')request.field.value=saved.font??(saved.preset?'preset:'+saved.preset:'');
+  }
 }
 function button(label:string,action:()=>void) {
   const element = document.createElement('button');
@@ -154,6 +239,7 @@ async function preview() {
   $<HTMLImageElement>('preview').src=previewUrl;
 }
 function showSelection(kind:'layer'|'mask',id:string) {
+  if(editor?.textDraft()&&selection?.id!==id){status('Apply or cancel the open text edit before selecting another object.');return;}
   selection={kind,id};
   drawControls();
 }
@@ -163,10 +249,6 @@ async function addImage(asset:Resource) {
   const id=crypto.randomUUID();
   await send({type:'layer.placeImage',payload:{resourceId:asset.id,id}});
   selection={kind:'layer',id};
-}
-async function place(asset:Resource,slot:string,replace=false) {
-  await send({type:'resource.deliver',payload:{resourceId:asset.id,destination:asset.kind==='font'?'font-library':'workspace-inbox',
-    placement:asset.kind==='font'?'library':slot,focus:'background',replace}});
 }
 async function importFile(file:Blob,name:string) {
   if (file.size > maxBytes) throw new Error('Choose a file under 24 MiB.');
@@ -241,7 +323,7 @@ function contextActions(layer:Layer,screen:{x:number;y:number}) {
         ['Send Backward','backward'],['Send to Back','back']] as const) {
         item(title,()=>void run(async()=>{await send({type:'layer.reorder',payload:{id:layer.id,target}});}));
       }
-      item('Delete',()=>void run(async()=>{await send({type:'layer.remove',payload:{id:layer.id}});selection=undefined;}));
+      item('Delete',()=>deleteArtwork(layer));
     }
     item('Duplicate',()=>void run(async()=>{
       const id=crypto.randomUUID();
@@ -267,8 +349,15 @@ function properties() {
   const layer=selection?.kind==='layer'?state.project.layers.find(l=>l.id===selection?.id):undefined;
   const mask=selection?.kind==='mask'?state.project.masks.find(m=>m.id===selection?.id):undefined;
   const item=layer??mask;
+  const key=formKey(item?.id);
+  const existing=draftForms.get(key);
+  if(existing && item){
+    if(!propertiesPanel.contains(existing.form))propertiesPanel.replaceChildren(existing.form);
+    return;
+  }
   if (!item) {propertiesPanel.textContent='Select a layer or redaction.';return;}
   const form=document.createElement('form');
+  let base=item;
   const grid=document.createElement('div');
   grid.className='grid';
   form.append(grid);
@@ -339,10 +428,18 @@ function properties() {
         font.value=chosen;
       };
       search.oninput=refresh;category.onchange=refresh;
-      font.onchange=()=>{chosen=font.value;void showPreview();};
+      font.onchange=()=>{
+        chosen=font.value;
+        fontRequest={project:projectId,layer:layer.id,value:chosen,field:font};
+        void showPreview();void drainFonts();
+      };
+      font.disabled=layer.locked;
       refresh();
       fontLabel.append(font);
-      form.append(settings,search,category,fontLabel,sample);
+      const fontBrowser=document.createElement('details');
+      const browserLabel=document.createElement('summary');browserLabel.textContent='Browse offline fonts';
+      fontBrowser.append(browserLabel,settings,search,category,sample);
+      form.prepend(label,fontLabel,fontBrowser);
 
     } else if(layer.kind==='image') {
       const asset=state.resources.find(r=>r.id===layer.asset);
@@ -371,19 +468,23 @@ function properties() {
   const save=document.createElement('button');
   save.textContent='Apply changes';
   form.append(save);
-  form.onsubmit=event=>{
-    event.preventDefault();
+  const apply=async()=>{
+    if(!key.startsWith(projectId+'/')) throw new Error('Open the composition containing this draft.');
+    const current=mask?state.project.masks.find(item=>item.id===base.id):
+      state.project.layers.find(item=>item.id===base.id);
+    if(canonical(current??null)!==canonical(base)) {
+      throw new Error('This object changed. Keep your draft or close without saving to discard it.');
+    }
+    if(!form.reportValidity()) throw new Error('Correct the highlighted field before saving.');
     const values=new FormData(form);
     const n=(name:string)=>Number(values.get(name));
-    void run(async()=>{
       const rect={x:n('X'),y:n('Y'),width:n('Width'),height:n('Height')};
       const color=String(values.get('Color'));
       if (mask) {
-        if(JSON.stringify(rect)!==JSON.stringify(mask.rect)&&!confirm('Change the secure redaction coverage?')) return;
-        await send({type:'redaction.put',payload:{...mask,rect,color}});
+        if(canonical({...mask,rect,color})!==canonical(mask)) await send({type:'redaction.put',payload:{...mask,rect,color}});
       }
       else if (layer) {
-        const next:Layer={...layer,rect,locked:values.has('Locked'),visible:values.has('Visible'),
+        const next:Layer={...(base as Layer),rect,locked:values.has('Locked'),visible:values.has('Visible'),
           rotation:n('Rotation'),opacity:n('Opacity'),flipX:values.has('Flip horizontally'),flipY:values.has('Flip vertically')};
         const adjustments={brightness:n('brightness'),contrast:n('contrast'),saturation:n('saturation'),
           blur:n('blur'),preset:values.get('Preset') as NonNullable<Layer['adjustments']>['preset']};
@@ -406,14 +507,26 @@ function properties() {
           if (asset?.kind==='image' && (crop.x || crop.y || crop.width!==asset.size.width ||
             crop.height!==asset.size.height || next.crop)) next.crop=crop;
         }
-        await send({type:'layer.put',payload:next});
+        if(canonical(next)!==canonical(base)) await send({type:'layer.put',payload:next});
       }
-    });
+    draftForms.delete(key);
+  };
+  const baseline=()=>JSON.stringify([...new FormData(form)].filter(([name])=>name!=='Font'));
+  const starting=baseline();
+  form.addEventListener('input',event=>{
+    if((event.target as HTMLInputElement).name==='Font') return;
+    if(baseline()===starting) draftForms.delete(key);
+    else draftForms.set(key,{form,apply,takeFont:updated=>{base=updated;}});
+    reflectDirty();
+  });
+  form.onsubmit=event=>{
+    event.preventDefault();
+    void run(apply,mask?'Redaction coverage saved. Review it before sharing.':'Saved locally.');
   };
   const actions=document.createElement('div');
   actions.className='actions';
   if (layer) {
-    for(const [name,degrees] of [['Rotate 90° left',-90],['Rotate 90° right',90],['Rotate 180°',180]] as const) {
+    for(const [name,degrees] of [['Rotate 180°',180]] as const) {
       const control=button(name,()=>void run(async()=>{
         await send({type:'layer.put',payload:{...layer,rotation:((layer.rotation+degrees+540)%360)-180}});
       }));
@@ -423,9 +536,6 @@ function properties() {
     if(layer.adjustments&&!layer.locked) actions.append(button('Reset adjustments',()=>void run(async()=>{
       await send({type:'layer.put',payload:{...layer,adjustments:undefined}});
     })));
-    for (const [title,direction] of [['Raise',1],['Lower',-1]] as const) {
-      actions.append(button(title,()=>void run(async()=>{await send({type:'layer.move',payload:{id:layer.id,direction}});})));
-    }
     actions.append(button('Duplicate',()=>void run(async()=>{
       const id=crypto.randomUUID();
       await send({type:'layer.put',payload:{...layer,id,locked:false}});
@@ -433,6 +543,7 @@ function properties() {
     })));
   }
   actions.append(button('Remove',()=>{
+    if(layer){deleteArtwork(layer);return;}
     if (mask && !confirm('Remove this redaction? Future exports may reveal the underlying pixels.')) return;
     void run(async()=>{
       await send(mask ? {type:'redaction.remove',payload:{id:mask.id}} : {type:'layer.remove',payload:{id:item.id}});
@@ -442,32 +553,50 @@ function properties() {
   propertiesPanel.replaceChildren(form,actions);
 }
 function drawControls() {
+  const focus=(document.activeElement as HTMLElement|null)?.dataset.layerFocus;
+  const fontFocused=(document.activeElement as HTMLElement|null)?.getAttribute('name')==='Font';
   const {project}=state;
   const picker=$<HTMLSelectElement>('project-picker');
   if(projectList) {
-    picker.replaceChildren(...projectList.projects.map(item=>new Option(item.title,item.id)));
-    picker.value=projectList.selected.id;
-    document.title='Snipak · '+projectList.selected.title;
+    picker.replaceChildren(new Option('Choose a composition',''),...projectList.projects.map(item=>new Option(item.title,item.id)));
+    picker.options[0].disabled=true;picker.value='';
+    document.title='SNAPIK · '+projectList.selected.title;
+    const tablist=$('project-tabs');
+    const focused=(document.activeElement as HTMLElement|null)?.dataset.projectTab;
+    const rows=projectList.projects.filter(project=>!closedTabs.has(project.id)).map(project=>{
+      const row=document.createElement('div');row.className='project-tab';
+      const tab=button(project.title,()=>void changeProject(project.id));
+      tab.dataset.projectTab=project.id;
+      tab.setAttribute('role','tab');tab.setAttribute('aria-controls','workspace');
+      tab.setAttribute('aria-selected',String(project.id===projectId));tab.tabIndex=project.id===projectId?0:-1;
+      const close=button('×',()=>void closeProject(project.id));
+      close.setAttribute('aria-label','Close '+project.title);
+      row.append(tab,close);
+      return row;
+    });
+    tablist.replaceChildren(...rows);
+    if(focused) Array.from(tablist.querySelectorAll<HTMLButtonElement>('[data-project-tab]'))
+      .find(button=>button.dataset.projectTab===focused)?.focus({preventScroll:true});
   }
   $('empty-workspace').hidden=Boolean(project.layers.length||project.masks.length);
-  $('descr').textContent=project.canvas.width+' × '+project.canvas.height+' px · Revision '+state.revision;
+  $('descr').textContent=project.canvas.width+' × '+project.canvas.height+' px';
+  $('descr').dataset.revision=String(state.revision);
   $<HTMLButtonElement>('undo').disabled=!state.undo;
   $<HTMLButtonElement>('redo').disabled=!state.redo;
   const form=$<HTMLFormElement>('canvas-form');
+  if(!draftForms.has(formKey('@canvas'))) {
   (form.elements.namedItem('width') as HTMLInputElement).value=String(project.canvas.width);
   (form.elements.namedItem('height') as HTMLInputElement).value=String(project.canvas.height);
   (form.elements.namedItem('background') as HTMLInputElement).value=project.background??'#ffffff';
   (form.elements.namedItem('transparent') as HTMLInputElement).checked=project.background===null;
-  $('slots').replaceChildren(...slots.map((slot,index)=>{
-    const row=document.createElement('p');
+  }
+  $('slots').replaceChildren(...slots.flatMap(slot=>{
     const image=state.resources.find(r=>r.id===state.inbox[slot]);
-    row.textContent='Slot '+(index+1)+' · '+(image?'Ready':'Empty')+' ';
-    if (image) {
-      row.append(button('Add layer',()=>void run(()=>addImage(image))),button('Clear',()=>void run(async()=>{
-        await send({type:'inbox.clear',payload:{slot}});
-      })));
-    }
-    return row;
+    if(!image||project.layers.some(layer=>layer.kind==='image'&&layer.asset===image.id)) return [];
+    const row=document.createElement('div');row.className='incoming-item';
+    row.append('Received image ',button('Add to canvas',()=>void run(()=>addImage(image))),
+      button('Clear incoming reference',()=>void run(async()=>{await send({type:'inbox.clear',payload:{slot}});})));
+    return [row];
   }));
   $('assets').replaceChildren(...state.resources.filter(r=>r.kind==='image').map((asset,index)=>{
     const row=document.createElement('p');
@@ -486,12 +615,6 @@ function drawControls() {
         if (original) download(new Blob([decode(original.data)],{type:asset.mime}),'original.'+asset.mime.split('/')[1]);
       },'Untouched original downloaded.');
     }));
-    for (const [slotIndex,slot] of slots.entries()) {
-      row.append(button('Send to '+(slotIndex+1),()=>{
-        const replace=Boolean(state.inbox[slot] && state.inbox[slot]!==asset.id);
-        if (!replace || confirm('Replace the image in slot '+(slotIndex+1)+'?')) void run(()=>place(asset,slot,replace));
-      }));
-    }
     return row;
   }));
   $('fonts').replaceChildren(...state.resources.flatMap(r=>{
@@ -500,25 +623,40 @@ function drawControls() {
     row.append(button('Remove from library',()=>void run(async()=>{await send({type:'font.remove',payload:{id:r.id}});})));
     return [row];
   }));
-  $('layers').replaceChildren(...[...project.layers].reverse().map(l=>{
+  $('layers').replaceChildren(...[...project.layers].reverse().map((l,index)=>{
     const name=l.kind==='text'?l.text.trim().slice(0,35)||'Text':l.kind==='drawing'?l.tool[0].toUpperCase()+l.tool.slice(1):'Image';
+    const row=document.createElement('div');row.className='layer-row';row.dataset.layerId=l.id;
     const entry=button(name+(l.locked?' · Locked':'')+(l.visible?'':' · Hidden'),()=>showSelection('layer',l.id));
+    entry.className='layer-name';entry.dataset.layerFocus=l.id;
     entry.setAttribute('aria-pressed',String(selection?.id===l.id));
-    entry.draggable=!l.locked;
-    entry.ondragstart=event=>{
+    for(const [direction,label,disabled] of [[1,'Move layer up',index===0],[-1,'Move layer down',index===project.layers.length-1]] as const) {
+      const arrow=button(direction===1?'↑':'↓',()=>void run(async()=>{
+        const current=state.project.layers.findIndex(layer=>layer.id===l.id);
+        if(current<0||state.project.layers[current].locked||current+direction<0||current+direction>=state.project.layers.length) return;
+        await send({type:'layer.move',payload:{id:l.id,direction}});
+      }));
+      arrow.setAttribute('aria-label',label);arrow.title=label;arrow.className='layer-order';
+      arrow.dataset.layerFocus=l.id+'/'+direction;arrow.disabled=disabled||l.locked;
+      row.append(arrow);
+    }
+    const handle=document.createElement('span');handle.className='layer-grab';handle.draggable=!l.locked;
+    handle.title='Drag to reorder';handle.setAttribute('aria-disabled',String(l.locked));
+    const image=document.createElement('img');image.src='icons/layer-grabber.png';image.alt='';image.draggable=false;handle.append(image);
+    handle.ondragstart=event=>{
       draggingLayer=l.id;
       event.dataTransfer?.setData('application/x-snipak-layer',l.id);
       if(event.dataTransfer) event.dataTransfer.effectAllowed='move';
     };
-    entry.ondragend=()=>{draggingLayer=undefined;};
-    entry.ondragover=event=>{if(draggingLayer&&draggingLayer!==l.id)event.preventDefault();};
-    entry.ondrop=event=>{
+    handle.ondragend=()=>{draggingLayer=undefined;};
+    row.ondragover=event=>{if(draggingLayer&&draggingLayer!==l.id)event.preventDefault();};
+    row.ondrop=event=>{
       if(!draggingLayer||draggingLayer===l.id) return;
       event.preventDefault();
       const id=draggingLayer;draggingLayer=undefined;
       void run(async()=>{await send({type:'layer.placeBefore',payload:{id,before:l.id}});});
     };
-    return entry;
+    row.prepend(entry);row.append(handle);
+    return row;
   }));
   $('masks').replaceChildren(...project.masks.map((m,i)=>{
     const entry=button('Block '+(i+1),()=>showSelection('mask',m.id));
@@ -526,7 +664,19 @@ function drawControls() {
     return entry;
   }));
   properties();
+  const layer=activeLayer();
+  for(const id of ['layer-size','turn-left','turn-right','flip-horizontal','flip-vertical','delete-layer']) {
+    $<HTMLButtonElement>(id).disabled=!layer||layer.locked||(id!=='delete-layer'&&!layer.visible);
+  }
+  if(fontFocused) $('properties').querySelector<HTMLSelectElement>('select[name=Font]')?.focus({preventScroll:true});
+  if(focus) {
+    const controls=Array.from($('layers').querySelectorAll<HTMLButtonElement>('[data-layer-focus]'));
+    const next=controls.find(button=>button.dataset.layerFocus===focus&&!button.disabled)
+      ??controls.find(button=>button.dataset.layerFocus===focus.split('/')[0]);
+    (next??$('drop')).focus({preventScroll:true});
+  }
   editor?.layout();
+  reflectDirty();
 }
 const projectDialog=$<HTMLDialogElement>('project-dialog');
 let renameProject=false;
@@ -542,18 +692,101 @@ function showProjectDialog(rename:boolean) {
 $('new-project').onclick=()=>showProjectDialog(false);
 $('rename-project').onclick=()=>showProjectDialog(true);
 $('cancel-project').onclick=()=>projectDialog.close();
-$<HTMLSelectElement>('project-picker').onchange=event=>{
-  const id=(event.currentTarget as HTMLSelectElement).value;
-  void run(async()=>{await send({type:'project.open',payload:{id}});selection=undefined;editor?.reset();});
+async function changeProject(id:string) {
+  if(!id||id===projectId&&!closedTabs.has(id)) return;
+  if(draftForms.has(formKey('@canvas'))) {status('Save or discard the canvas dimensions before switching.');return;}
+  if(editor?.textDraft()) {status('Apply or cancel the open text edit before switching compositions.');return;}
+  await run(async()=>{await bindProject(id);});
+}
+function discardDrafts(id:string) {
+  for(const key of draftForms.keys()) if(key.startsWith(id+'/')) draftForms.delete(key);
+  if(id===projectId) editor?.discardText();
+}
+async function flush() {
+  const text=editor?.textDraft();
+  if(text) {
+    const layer=state.project.layers.find(layer=>layer.id===text.id);
+    if(layer?.kind!=='text'||layer.text!==text.previous) throw new Error('The text changed. Keep or cancel this draft.');
+    await send({type:'layer.put',payload:{...layer,text:text.value}});
+    editor?.finishText();
+    draftForms.delete(formKey(text.id));
+  }
+  for(const [key,draft] of draftForms) if(key.startsWith(projectId+'/')) await draft.apply();
+}
+async function saveProject() {
+  const intent=projectId;
+  while(serial) await serial;
+  if(projectId!==intent||busy) {status('Wait for this composition to finish updating.');return false;}
+  if(!dirtyHere()){status('Already saved locally.');return true;}
+  return run(flush);
+}
+async function hideProject(id:string) {
+  if(id===projectId) {
+    const next=projectList?.projects.find(project=>project.id!==id&&!closedTabs.has(project.id));
+    if(next) {
+      if(!await run(async()=>{await bindProject(next.id);closedTabs.add(id);})) return;
+    } else {
+      closedTabs.add(id);
+      $('workspace').hidden=true;$('closed-view').hidden=false;
+      drawControls();
+      $('new-project').focus();
+    }
+  } else {closedTabs.add(id);drawControls();}
+}
+async function closeProject(id:string) {
+  if(busy||editor?.hasGesture()) {status('Finish the current action before closing.');return;}
+  const dirty=[...draftForms.keys()].some(key=>key.startsWith(id+'/'))||id===projectId&&editor?.textDraft();
+  if(dirty) {
+    closingId=id;
+    $<HTMLDialogElement>('close-project-dialog').showModal();
+  } else await hideProject(id);
+}
+$('close-save').onclick=async()=>{
+  if(!closingId) return;
+  const id=closingId;
+  if(projectId!==id) {
+    if(editor?.textDraft()){ $('close-status').textContent='Apply or cancel the open text edit before saving a different composition.';return; }
+    if(!await run(async()=>{await bindProject(id);})) {$('close-status').textContent=$('status').textContent;return;}
+  }
+  if(await saveProject()) {$<HTMLDialogElement>('close-project-dialog').close();await hideProject(id);}
+  else $('close-status').textContent=$('status').textContent;
 };
+$('close-discard').onclick=()=>{
+  if(!closingId) return;
+  const id=closingId;
+  discardDrafts(id);
+  $<HTMLDialogElement>('close-project-dialog').close();
+  void hideProject(id);
+};
+$('close-cancel').onclick=()=>$<HTMLDialogElement>('close-project-dialog').close();
+$('save').onclick=()=>void saveProject();
+$<HTMLSelectElement>('project-picker').onchange=event=>{
+  const picker=event.currentTarget as HTMLSelectElement;
+  const id=picker.value;picker.value='';
+  void changeProject(id);
+};
+$('project-tabs').addEventListener('keydown',event=>{
+  const key=(event as KeyboardEvent).key;
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(key)) return;
+  const tabs=Array.from($('project-tabs').querySelectorAll<HTMLButtonElement>('[role=tab]'));
+  const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if(index<0) return;
+  event.preventDefault();
+  const next=key==='Home'?0:key==='End'?tabs.length-1:(index+(key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+  tabs[next]?.focus();
+});
 $<HTMLFormElement>('project-form').onsubmit=event=>{
   event.preventDefault();
   const title=String(new FormData(event.currentTarget as HTMLFormElement).get('title')??'').trim();
   if(!title) return;
   projectDialog.close();
   void run(async()=>{
-    await send(renameProject?{type:'project.rename',payload:{title}}:{type:'project.create',payload:{id:crypto.randomUUID(),title}});
-    if(!renameProject){selection=undefined;editor?.reset();}
+    if(renameProject) await send({type:'project.rename',payload:{title}});
+    else {
+      const id=crypto.randomUUID();
+      await send({type:'project.create',payload:{id,title}});
+      await bindProject(id);
+    }
   });
 };
 function importFiles(files:File[]) {
@@ -585,7 +818,7 @@ $('canvas-fit-image').onclick=()=>{
   } else status('Select an image layer before fitting the canvas.');
 };
 document.addEventListener('paste',event=>{
-  if ((event.target as Element|null)?.closest('input,textarea,[contenteditable]')) return;
+  if ((event.target as Element|null)?.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open],:popover-open')) return;
   const clipboard=event.clipboardData;
   const files=Array.from(clipboard?.files??[]);
   if (!files.length) {
@@ -599,12 +832,73 @@ document.addEventListener('paste',event=>{
   event.preventDefault();
   importFiles(files);
 });
+function activeLayer() {
+  return selection?.kind==='layer'?state.project.layers.find(layer=>layer.id===selection?.id):undefined;
+}
+function deleteArtwork(target?:Layer) {
+  const layer=target??activeLayer();
+  if(!layer||layer.locked) return;
+  void run(async()=>{await send({type:'layer.remove',payload:{id:layer.id}});draftForms.delete(formKey(layer.id));selection=undefined;});
+}
+$('delete-layer').onclick=()=>deleteArtwork();
+$('layer-size').onclick=()=>{
+  const input=$('properties').querySelector<HTMLInputElement>('input[name=Width]');
+  input?.scrollIntoView({block:'nearest'});input?.focus();input?.select();
+};
+for(const [id,transform] of Object.entries({
+  'turn-left':(layer:Layer)=>({...layer,rotation:((layer.rotation+450)%360)-180}),
+  'turn-right':(layer:Layer)=>({...layer,rotation:((layer.rotation+630)%360)-180}),
+  'flip-horizontal':(layer:Layer)=>({...layer,flipX:!layer.flipX}),
+  'flip-vertical':(layer:Layer)=>({...layer,flipY:!layer.flipY})
+})) $(id).onclick=()=>{
+  const layer=activeLayer();
+  if(layer&&!layer.locked) void run(async()=>{await send({type:'layer.put',payload:transform(layer)});});
+};
+$('privacy-info').onclick=()=>$<HTMLDialogElement>('privacy-dialog').showModal();
+for(const trigger of document.querySelectorAll<HTMLButtonElement>('[popovertarget]')) {
+  const menu=$(trigger.getAttribute('popovertarget')!);
+  function position() {
+    const anchor=trigger.getBoundingClientRect();
+    const left=Math.max(8,Math.min(anchor.left,innerWidth-menu.offsetWidth-8));
+    const top=Math.max(8,Math.min(anchor.bottom+6,innerHeight-menu.offsetHeight-8));
+    Object.assign(menu.style,{left:left+'px',top:top+'px'});
+  }
+  menu.addEventListener('toggle',()=>{
+    const showing=menu.matches(':popover-open');
+    trigger.setAttribute('aria-expanded',String(showing));
+    if(showing) {
+      position();
+      menu.querySelector<HTMLElement>('button:not([disabled]):not([hidden]), select, input')?.focus({preventScroll:true});
+    }
+  });
+  menu.addEventListener('keydown',event=>{
+    if((event.target as Element).matches('select,input')||!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+    const controls=Array.from(menu.querySelectorAll<HTMLElement>('button:not([disabled]):not([hidden]),select,input'));
+    const index=controls.indexOf(document.activeElement as HTMLElement);
+    const target=event.key==='Home'?0:event.key==='End'?controls.length-1:
+      (index+(event.key==='ArrowDown'?1:-1)+controls.length)%controls.length;
+    if(controls[target]){event.preventDefault();controls[target].focus();}
+  });
+  menu.addEventListener('click',event=>{
+    if((event.target as Element).closest('button')) menu.hidePopover();
+  });
+  addEventListener('resize',()=>{if(menu.matches(':popover-open')) position();});
+}
 document.addEventListener('keydown',event=>{
-  if (!(event.ctrlKey||event.metaKey)||event.altKey||event.key.toLowerCase()!=='z'||
-      (event.target as Element|null)?.closest('input,textarea,[contenteditable]')||
-      document.querySelector('dialog[open]')) return;
-  event.preventDefault();
-  void run(async()=>{await send({type:event.shiftKey?'history.redo':'history.undo',payload:{}});});
+  const target=event.target as Element;
+  if(!state||event.defaultPrevented||event.isComposing||event.repeat||editor?.hasGesture()||
+    target.closest('input,textarea,select,[contenteditable="true"]')||
+    document.querySelector('dialog[open],:popover-open')||!$('object-menu').hidden||$('workspace').hidden) return;
+  const mod=event.ctrlKey||event.metaKey,key=event.key.toLowerCase();
+  if(key==='delete'&&!mod&&!event.altKey&&target.closest('#drop,#layers')) {
+    event.preventDefault();deleteArtwork();
+  } else if(mod&&!event.altKey&&key==='s') {
+    event.preventDefault();void saveProject();
+  } else if(mod&&!event.altKey&&(key==='z'||key==='y')) {
+    event.preventDefault();
+    const redo=key==='y'||event.shiftKey;
+    if(redo?state.redo:state.undo) void run(async()=>{await send({type:redo?'history.redo':'history.undo',payload:{}});});
+  }
 });
 $('drop').ondragover=event=>event.preventDefault();
 $('drop').ondrop=event=>{event.preventDefault();importFiles(Array.from(event.dataTransfer?.files??[]));};
@@ -623,16 +917,34 @@ $('mask').onclick=()=>void run(async()=>{
 $('undo').onclick=()=>void run(async()=>{await send({type:'history.undo',payload:{}});});
 $('redo').onclick=()=>void run(async()=>{await send({type:'history.redo',payload:{}});});
 $('refresh').onclick=()=>void run(async()=>{state=await app.inspect();},'Workspace refreshed.');
-$<HTMLFormElement>('canvas-form').onsubmit=event=>{
-  event.preventDefault();
-  if(!state||busy) return;
-  const values=new FormData(event.currentTarget as HTMLFormElement);
+const canvasForm=$<HTMLFormElement>('canvas-form');
+canvasForm.oninput=event=>{
+  const field=event.target as HTMLInputElement;
+  if(field.id==='canvas-aspect'||field.name==='anchor') return;
+  const key=formKey('@canvas'),compose=projectId,original=canonical(state.project.canvas);
+  const values=new FormData(canvasForm);
   const width=Number(values.get('width')),height=Number(values.get('height'));
-  const anchor=values.get('anchor');
-  const factor=anchor==='center'?.5:anchor==='bottom-right'?1:0;
-  resizeCanvas({width,height,x:Math.round((state.project.canvas.width-width)*factor),
-    y:Math.round((state.project.canvas.height-height)*factor)},
-    values.has('transparent')?null:String(values.get('background')));
+  const background=values.has('transparent')?null:String(values.get('background'));
+  if(width===state.project.canvas.width&&height===state.project.canvas.height&&background===state.project.background) draftForms.delete(key);
+  else draftForms.set(key,{form:canvasForm,takeFont:()=>{},apply:async()=>{
+    if(projectId!==compose||canonical(state.project.canvas)!==original) throw new Error('The canvas changed. Reopen its settings before retrying.');
+    const data=new FormData(canvasForm),anchor=data.get('anchor');
+    const factor=anchor==='center'?.5:anchor==='bottom-right'?1:0;
+    if(!canvasForm.reportValidity()) throw new Error('Enter a valid canvas size.');
+    const size={width:Number(data.get('width')),height:Number(data.get('height'))};
+    if(size.width!==state.project.canvas.width||size.height!==state.project.canvas.height||background!==state.project.background) {
+      await send({type:'canvas.bounds',payload:{size,
+        x:Math.round((state.project.canvas.width-size.width)*factor),
+        y:Math.round((state.project.canvas.height-size.height)*factor),background}});
+    }
+    draftForms.delete(key);
+  }});
+  reflectDirty();
+};
+canvasForm.onsubmit=event=>{
+  event.preventDefault();
+  const draft=draftForms.get(formKey('@canvas'));
+  if(draft) void run(draft.apply,state.project.masks.length?'Canvas resized. Review redaction coverage before sharing.':'Saved locally.');
 };
 $('backup').onclick=()=>{
   if (!confirm('Editable backups include original images and fonts, even behind redactions. Save this backup?')) return;
@@ -874,35 +1186,40 @@ runtime?.onMessage?.addListener((message,sender)=>{
 });
 void (async()=>{
   try {
-    state=await app.inspect();
-    projectList=await app.listProjects();
+    const catalog=await rootApp.listProjects();
+    const requested=new URL(location.href).searchParams.get('project');
+    if(requested&&!catalog.projects.some(project=>project.id===requested)) {
+      throw new Error('The requested composition is unavailable.');
+    }
+    await bindProject(requested??catalog.selected.id);
+    await refreshProjects();
     editor=canvasEditor(()=>({project:editableProject(),resources:state.resources,
       selected:selection?.id,pixelTool,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
       add:layer=>void run(async()=>{await send({type:'layer.put',payload:layer});selection={kind:'layer',id:layer.id};}),
       viewport:next=>{viewport=next;$('pasteboard').hidden=!next;schedulePaint();},
-      select:id=>{selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},
-      commit:(layer,previous)=>void run(async()=>{
+      select:id=>{if(editor?.textDraft()&&selection?.id!==id)return;selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},
+      commit:(layer,previous)=>run(async()=>{
         const mask=state.project.masks.find(mask=>mask.id===previous.id);
         if(mask) {
           if(JSON.stringify(mask.rect)!==JSON.stringify(previous.rect)) throw new Error('The redaction changed. Try again.');
-          if(confirm('Change the secure redaction coverage?')) await send({type:'redaction.put',payload:{...mask,rect:layer.rect}});
+          await send({type:'redaction.put',payload:{...mask,rect:layer.rect}});
           return;
         }
         if (state.project.layers.find(item=>item.id===previous.id)!==previous) {
           throw new Error('The selected layer changed. Try the action again.');
         }
         await send({type:'layer.put',payload:layer});
-      }),draft:drawDraft}));
+      },previous.kind==='drawing'&&state.project.masks.some(mask=>mask.id===previous.id)?'Redaction coverage saved. Review it before sharing.':'Saved locally.'),draft:drawDraft}));
     drawControls();
     await preview();
     status('Workspace ready. Drop, paste or import an image.');
-    mountWorkspaceTools(app,async()=>{state=await app.inspect();drawControls();});
+    mountWorkspaceTools(()=>app,async()=>{state=await app.inspect();drawControls();});
     if (location.hash.startsWith('#image-')) {
       handleNotice(location.hash.slice(7));
       history.replaceState(null,'',location.pathname+location.search);
     } else showNotice();
   } catch(error) {
-    console.error('Snipak workspace startup failed',error);
+    console.error('SNAPIK workspace startup failed',error);
     status('Local workspace could not be opened. Check browser storage, refresh, and verify you loaded dist/unpacked or dist/unpacked-dev.');
   }
 })();

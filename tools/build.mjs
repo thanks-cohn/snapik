@@ -16,11 +16,12 @@ const developmentModule = fileURLToPath(new URL('../src/dev/workspace-profile.ts
 for (const file of ['index.html','style.css','boot.js','capture.html']) {
   await copyFile('extension/'+file,outdir+'/'+file);
 }
+await cp('extension/icons',outdir+'/icons',{recursive:true});
 const manifest = JSON.parse(await readFile('extension/manifest.json','utf8'));
 if (development) {
-  manifest.name = 'Snipak Local QA';
+  manifest.name = 'SNAPIK Local QA';
   manifest.description = 'Development build with offline premium test controls.';
-  manifest.action.default_title = 'Open Snipak Local QA';
+  manifest.action.default_title = 'Open SNAPIK Local QA';
   manifest.version_name = manifest.version+' Local QA';
 }
 await writeFile(outdir+'/manifest.json',JSON.stringify(manifest,null,2)+'\n');

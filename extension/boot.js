@@ -3,7 +3,7 @@
   if (!status) return;
   window.addEventListener('error',event=>{
     if (event.target instanceof HTMLScriptElement && event.target.src.endsWith('/workspace.js')) {
-      status.textContent='Snipak could not start. In Chrome Developer Mode, load dist/unpacked or dist/unpacked-dev and select Reload.';
+      status.textContent='SNAPIK could not start. In Chrome Developer Mode, load dist/unpacked or dist/unpacked-dev and select Reload.';
     }
   },true);
 })();

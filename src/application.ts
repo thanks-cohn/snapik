@@ -70,12 +70,50 @@ const effects = new Set<Command['type']>(['export.render','resource.original','i
 export const operationCatalog = Object.entries(capabilities).map(([id,capability])=>({
   id, capability, apiVersion:1, mode:effects.has(id as Command['type']) ? 'effect' : 'transaction'
 }));
+function selectedId(s:State) {return s.document?.id??'workspace';}
+function selectStored(s:State,id:string) {
+  if(selectedId(s)===id) return;
+  const projects=s.additionalProjects??={};
+  const target=projects[id];
+  requireDomain(Object.hasOwn(projects,id)&&target,'PROJECT_UNAVAILABLE','This composition is unavailable. Reopen it from the composition list.');
+  const current=s.document??{id:'workspace',title:'Untitled'};
+  projects[current.id]={title:current.title,project:s.project,undo:s.undo,redo:s.redo};
+  delete projects[id];
+  s.document={id,title:target.title};
+  s.project=target.project;
+  s.undo=target.undo;
+  s.redo=target.redo;
+}
+function scopedStorage(storage:Storage,id:string):Storage {
+  return {
+    async read(){
+      const source=await storage.read();
+      const state={...source,additionalProjects:{...source.additionalProjects}};
+      selectStored(state,id);
+      return state;
+    },
+    update(apply){
+      return storage.update(state=>{
+        const active=selectedId(state);
+        selectStored(state,id);
+        const result=apply(state);
+        selectStored(state,active);
+        return result;
+      });
+    }
+  };
+}
 export class Application {
   private readonly destinations:Map<string,Destination>;
   constructor(private readonly storage:Storage, private readonly media:Media,
-    destinations:Destination[], private readonly policy = new Policy(), private readonly quality?:QualityPort) {
+    destinations:Destination[], private readonly policy = new Policy(), private readonly quality?:QualityPort,private readonly scope?:string) {
     this.destinations = new Map(destinations.map(destination=>[destination.id,destination]));
     requireDomain(this.destinations.size === destinations.length,'INVALID_REGISTRY','Destination IDs must be unique.');
+  }
+  /** Bind a trusted local view to an existing composition without changing the legacy active pointer. */
+  forProject(id:string) {
+    requireDomain(!this.scope,'PROJECT_SCOPE','Bind a composition from the root application.');
+    return new Application(scopedStorage(this.storage,id),this.media,[...this.destinations.values()],this.policy,this.quality,id);
   }
   canImportFonts() {return this.policy.allows('custom-fonts');}
   discover() {
@@ -113,12 +151,13 @@ export class Application {
       'The workspace changed. Refresh and repeat the action.');
     try {
       active();
+      requireDomain(!this.scope||c.type!=='project.open','PROJECT_SCOPE','Select the composition in the local view.');
       if (!await this.policy.allows(capabilities[c.type]) ||
         (c.type === 'image.compare' && c.payload.fidelity && !await this.policy.allows('fidelity-metrics'))) {
         return fail('ENTITLEMENT_REQUIRED','Use the free single-project editing and export workflow.');
       }
       const success = (revision:number,value:Value):Success => ({apiVersion:1,ok:true,commandId,revision,value});
-      const fingerprint = await this.media.fingerprint(canonical(c));
+      const fingerprint = await this.media.fingerprint(canonical(this.scope?{scope:this.scope,command:c}:c));
       const duplicate = (s:State) => {
         const receipt = s.receipts[commandId];
         requireDomain(!receipt || receipt.fingerprint === fingerprint,'IDEMPOTENCY_CONFLICT','Use a new command ID.');
@@ -370,6 +409,9 @@ export class Application {
         return result;
       });
     } catch (error) {
+      if(error instanceof Error&&error.name==='QuotaExceededError') {
+        return fail('STORAGE_FULL','Local storage is full. The edit is unsaved. Back up or make space and retry.');
+      }
       if (signal?.aborted) return fail('CANCELLED','The request was cancelled.');
       return error instanceof Rejected ? fail(error.code,error.message) :
         fail('EFFECT_FAILED','The operation failed. Refresh the workspace before retrying.');

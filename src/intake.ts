@@ -6,7 +6,7 @@ type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'paylo
 type Value = Extract<Awaited<ReturnType<Application['dispatch']>>,{ok:true}>['value'];
 type Snapshot = Awaited<ReturnType<Application['inspect']>>;
 
-export async function ingest(data:string,name:string,read:()=>Promise<Snapshot>,send:(intent:Intent)=>Promise<Value>,placement:'explicit'|'background'='explicit') {
+export async function ingest(data:string,name:string,read:()=>Promise<Snapshot>,send:(intent:Intent)=>Promise<Value>,placement:'explicit'|'background'|'new-composition'='explicit') {
   const imported = await send({type:'resource.import',payload:{data,name:name.slice(0,100)}});
   const state = await read();
   const asset = state.resources.find(resource=>resource.id===imported.resourceId);
@@ -20,8 +20,10 @@ export async function ingest(data:string,name:string,read:()=>Promise<Snapshot>,
   if (slot) await send({type:'resource.deliver',payload:{resourceId:asset.id,destination:'workspace-inbox',
     placement:slot,focus:'background',replace:false}});
   const id=crypto.randomUUID();
-  if(placement==='background'&&(state.project.layers.length||state.project.masks.length)) {
-    await send({type:'project.create',payload:{id:crypto.randomUUID(),title:name.slice(0,100),image:{id,resourceId:asset.id}}});
+  if(placement==='new-composition'||(placement==='background'&&(state.project.layers.length||state.project.masks.length))) {
+    const projectId=crypto.randomUUID();
+    await send({type:'project.create',payload:{id:projectId,title:name.slice(0,100),image:{id,resourceId:asset.id}}});
+    return {layerId:id,projectId};
   } else {
     await send({type:'layer.placeImage',payload:{resourceId:asset.id,id,emptyOnly:placement==='background'}});
   }

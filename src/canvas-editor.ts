@@ -13,7 +13,7 @@ type View = {
   context(layer:Layer,screen:Point):void;
   isMask(id:string):boolean;
   pixelTool(tool:'eyedropper'|'fill',p:Point,region?:Region):void;
-  select(id?:string):void; commit(layer:Layer,previous:Layer):void; draft(layer?:Layer):void; busy():boolean;
+  select(id?:string):void; commit(layer:Layer,previous:Layer):Promise<boolean>; draft(layer?:Layer):void; busy():boolean;
 };
 
 const svg=(tag:string,attributes:Record<string,string|number>)=>{
@@ -167,12 +167,11 @@ export function canvasEditor(get:()=>View) {
     text.select();
     outline();
   }
-  dialog.querySelector('form')!.onsubmit=event=>{
+  dialog.querySelector('form')!.onsubmit=async event=>{
     event.preventDefault();
     const layer=editing;
     const value=text.value;
-    dialog.close();
-    if (layer && value!==layer.text) get().commit({...layer,text:value},layer);
+    if (!layer||value===layer.text||await get().commit({...layer,text:value},layer)) dialog.close();
   };
   function cancelText() {
     const panel=document.querySelector<HTMLTextAreaElement>('#properties textarea[name=Text]');
@@ -188,6 +187,7 @@ export function canvasEditor(get:()=>View) {
     if(panel) panel.value=text.value;
   };
   text.onkeydown=event=>{
+    if(event.isComposing) return;
     if(event.key==='Escape'){event.preventDefault();cancelText();return;}
     if (event.key==='Enter' && (event.ctrlKey||event.metaKey)) {
       event.preventDefault();
@@ -195,7 +195,7 @@ export function canvasEditor(get:()=>View) {
     }
   };
   stage.addEventListener('pointerdown',event=>{
-    if (action || get().busy() || (event.button!==0&&event.button!==1)) return;
+    if (dialog.open||action || get().busy() || (event.button!==0&&event.button!==1)) return;
     const screen={x:event.clientX,y:event.clientY};
     stage.focus({preventScroll:true});
     if (space||panMode||event.button===1) action={id:event.pointerId,screen,mode:'pan',offset};
@@ -321,6 +321,7 @@ export function canvasEditor(get:()=>View) {
     zoom(viewZoom*(event.deltaY<0?1.15:1/1.15),localScreen(event.clientX,event.clientY));
   },{passive:false});
   stage.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.isComposing||event.target!==stage||document.querySelector('dialog[open],:popover-open')) return;
     if (event.code==='Space') {space=true;event.preventDefault();return;}
     if (event.key==='Escape') {action=undefined;region=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
     if(!event.ctrlKey&&!event.metaKey&&!event.altKey) {
@@ -386,5 +387,10 @@ export function canvasEditor(get:()=>View) {
     stage.focus();
   };
   new ResizeObserver(layout).observe(stage);
-  return {layout,reset,textFocus:(id?:string)=>{sideFocus=id;outline();}};
+  return {layout,reset,hasGesture:()=>Boolean(action),
+    textDraft:()=>editing&&text.value!==editing.text?{id:editing.id,previous:editing.text,value:text.value}:undefined,
+    discardText:()=>{if(dialog.open) cancelText();},
+    finishText:()=>{if(dialog.open) dialog.close();},
+    updateTextLayer:(layer:Layer|undefined)=>{if(layer?.kind==='text'&&editing?.id===layer.id) editing=layer;},
+    textFocus:(id?:string)=>{sideFocus=id;outline();}};
 }

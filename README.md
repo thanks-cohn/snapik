@@ -1,7 +1,7 @@
 # SNAPIK
 
 **Design baseline v0.2 — 2026-12-21**  
-Product: **SNAPIK** · Repository: `thanks-cohn/snapik` · Status: developer preview implementation baseline + active completion work order; this documentation update does not implement new features
+Product: **SNAPIK** · Repository: `thanks-cohn/snapik` · Status: developer preview with the scoped usability update
 
 SNAPIK is a local-first image capture, collection, composition, editing and export workspace, initially distributed as a Chrome Manifest V3 extension. Its full-page workspace can receive images without forcing the user to switch tabs; its independent editing core is designed to serve future UI, CLI and integration adapters.
 
@@ -9,7 +9,7 @@ SNAPIK is a local-first image capture, collection, composition, editing and expo
 
 ## Active implementation handoff — ui-usability-polish
 
-**Start with [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md).** This branch continues the verified SNAPIK 0.2.0 preview at `0c4a0ac`. The focused follow-up requires immediate font application to focused text, direct redaction movement, visible left-side everyday editing tools, fewer unnecessary confirmations, responsive and accessible controls, the Import Image label, Delete-key removal and the exact owner-approved SNAPIK spelling. The work order is not a claim that these changes are implemented yet.
+**Start with [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md).** This branch continues the verified SNAPIK 0.2.0 preview at `0c4a0ac`. The focused follow-up requires immediate font application to focused text, direct redaction movement, visible left-side everyday editing tools, fewer unnecessary confirmations, responsive and accessible controls, the Import Image label, Delete-key removal and the exact owner-approved SNAPIK spelling. See the [usability qualification](docs/implementation/UI_USABILITY_STATUS.md) for what passed, blocked platform checks, and measured coverage.
 
 ## Prior implementation handoff — product-completion (reference)
 
@@ -17,7 +17,7 @@ SNAPIK is a local-first image capture, collection, composition, editing and expo
 
 ## Historical implementation handoff — attempted-one-shot
 
-The original assignment is [CODEX_REQUEST.md](CODEX_REQUEST.md). This branch was created from main at `6c34ef6038825f86690900e5bff25e93038b1c03`. The current assignment is to implement the extension itself with an agent-testable, reusable resource/destination/application API and centralized premium gating; actual $4.99 Stripe integration is a later authorized phase. See [integration API](docs/implementation/INTEGRATION_API.md), [Stripe readiness](docs/implementation/STRIPE_READINESS.md), [acceptance matrix](docs/implementation/ACCEPTANCE_MATRIX.md), [premium value matrix](docs/implementation/PREMIUM_MATRIX.md) and [continuation protocol](docs/implementation/CONTINUATION.md). No fixed architectural resource counts; workspace is the initial destination adapter, not a limit on future integrations.
+The original assignment is [CODEX_REQUEST.md](CODEX_REQUEST.md). This branch was created from main at `6c34ef6038825f86690900e5bff25e93038b1c03`. That assignment was to implement the extension itself with an agent-testable, reusable resource/destination/application API and centralized premium gating; actual $4.99 Stripe integration is a later authorized phase. See [integration API](docs/implementation/INTEGRATION_API.md), [Stripe readiness](docs/implementation/STRIPE_READINESS.md), [acceptance matrix](docs/implementation/ACCEPTANCE_MATRIX.md), [premium value matrix](docs/implementation/PREMIUM_MATRIX.md) and [continuation protocol](docs/implementation/CONTINUATION.md). No fixed architectural resource counts; workspace is the initial destination adapter, not a limit on future integrations.
 
 ## Product commitments
 
@@ -54,3 +54,5 @@ Proposed decisions must be validated by technical spikes and recorded before imp
 This branch includes a local MV3 workspace, a versioned command SDK, a browser-based agent harness and an image-quality engine. See the [user guide](docs/implementation/USER_GUIDE.md), [developer workflow](docs/implementation/DEVELOPER_GUIDE.md), [API reference](docs/implementation/API.md) and [implementation status](IMPLEMENTATION_STATUS.md) for verified coverage and remaining work. The design documents above describe the broader product target.
 
 For ready-to-load builds, local premium testing and the manual verification checklist, see [Chrome Developer Mode test guide](docs/implementation/MANUAL_TESTING.md).
+
+For maintenance, start with the [agent quickstart](docs/implementation/DEVELOPER_GUIDE.md#agent-quickstart) and the [Agent Auto-Upkeep Principle](agent-auto-upkeep.md).

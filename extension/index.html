@@ -3,67 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Snipak</title>
+<title>SNAPIK</title>
 <link rel="stylesheet" href="style.css">
 
 </head>
 <body>
-<header>
-  <strong class="brand">Snipak</strong>
-  <div class="project-tools">
-    <label>Composition <select id="project-picker" aria-label="Composition"></select></label>
-    <button id="new-project">New</button><button id="rename-project">Rename</button>
-  </div>
-  <nav aria-label="Workspace actions">
-    <label class="button">Add image layer<input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp"></label>
-    <button id="capture">Capture screen</button>
-    <button id="shortcut-settings" hidden>Screenshot shortcut</button>
-    <button id="undo">Undo</button><button id="redo">Redo</button>
-    <button id="backup">Back up</button>
-    <label class="button">Restore<input id="restore" type="file" accept=".json,application/json"></label>
-    <button id="copy-image">Copy image</button>
-    <button id="quality-tools">Quality tools</button>
+<header class="topbar">
+  <strong class="brand">SNAPIK</strong>
+  <nav class="primary-actions" aria-label="Workspace actions">
+    <label class="button import-action"><span aria-hidden="true">＋</span> Import Image<input id="files" aria-label="Import Image" type="file" multiple accept="image/png,image/jpeg,image/webp"></label>
+    <button id="undo" aria-label="Undo" title="Undo (Ctrl/⌘+Z)"><span aria-hidden="true">↶</span><span class="button-text">Undo</span></button>
+    <button id="redo" aria-label="Redo" title="Redo (Ctrl/⌘+Shift+Z)"><span aria-hidden="true">↷</span><span class="button-text">Redo</span></button>
+    <button id="save" aria-label="Save" title="Save locally (Ctrl/⌘+S)"><span aria-hidden="true">✓</span><span class="button-text">Save</span></button>
+    <button id="capture" aria-label="Capture screen" title="Capture screen"><span aria-hidden="true">▣</span><span class="button-text">Capture</span></button>
     <button id="export" class="primary">Export</button>
   </nav>
+  <nav class="menu-triggers" aria-label="More workspace actions">
+    <button id="file-trigger" popovertarget="file-menu">File</button>
+    <button id="view-trigger" popovertarget="view-menu">View</button>
+    <button id="edit-trigger" popovertarget="edit-menu">Edit</button>
+  </nav>
 </header>
-<main>
-  <aside class="panel" aria-label="Inbox and layers">
-    <details><summary>Incoming Images</summary><div id="slots"></div></details>
-    <h2>Local images</h2>
-    <div id="assets"></div><pre id="asset-details" hidden aria-label="Image inspection"></pre>
-    <h2>Fonts</h2>
-    <label class="button">Import custom fonts · Premium<input id="custom-font-files" type="file" multiple accept=".zip,.ttf,.otf,.woff,.woff2"></label>
-    <div id="fonts"></div>
-    <h2>Layers</h2>
-    <div id="layers"></div>
-    <button id="text" aria-label="Add text">Add text overlay</button>
-    <h2>Redactions</h2>
-    <div id="masks"></div>
-    <button id="mask">Add opaque block</button>
-  </aside>
-  <section class="stage" aria-label="Project preview">
-    <div class="stage-bar"><span id="descr"></span><button id="refresh">Refresh</button></div>
-    <div class="actions editor-tools" aria-label="Canvas tools">
-      <label>Tool <select id="editor-tool">
+<div id="file-menu" class="toolbar-menu" popover aria-labelledby="file-trigger">
+  <button id="new-project">New composition</button><button id="rename-project">Rename composition</button>
+  <label>Reopen composition<select id="project-picker" aria-label="Composition"></select></label>
+  <button id="refresh">Refresh from storage</button>
+  <button id="backup">Back up editable composition</button>
+  <label class="button">Restore backup<input id="restore" type="file" accept=".json,application/json"></label>
+  <button id="shortcut-settings" hidden>Screenshot shortcut</button>
+  <button id="privacy-info">Privacy and permissions</button>
+</div>
+<div id="view-menu" class="toolbar-menu" popover aria-labelledby="view-trigger">
+  <button id="zoom-reset">Fit</button><button id="zoom-actual">Actual size</button><button id="fit-all">Fit all layers</button>
+  <label class="outside-control"><input id="show-outside" type="checkbox" checked> Show outside canvas</label>
+</div>
+<div id="edit-menu" class="toolbar-menu" popover aria-labelledby="edit-trigger">
+  <button id="copy-image">Copy image</button>
+  <button id="quality-tools">Quality tools · Premium</button>
+  <button id="delete-layer">Delete selected layer</button>
+</div>
+<div class="composition-bar">
+  <div id="project-tabs" role="tablist" aria-label="Open compositions"></div>
+  <span id="save-state" aria-live="polite">Opening…</span>
+</div>
+<p id="closed-view" hidden>This composition is closed. Reopen it from File or start a new composition.</p>
+<main id="workspace" role="tabpanel" aria-label="Image editing workspace">
+  <aside class="panel tools-pane" aria-label="Tools and layers">
+    <h2>Image tools</h2>
+    <div class="image-tools" aria-label="Selected artwork">
+      <button id="crop-mode" aria-label="Crop image" aria-pressed="false" disabled>Crop</button>
+      <button id="layer-size" disabled>Resize</button>
+      <button id="turn-left" disabled>Rotate left 90°</button><button id="turn-right" disabled>Rotate right 90°</button>
+      <button id="flip-horizontal" disabled>Flip horizontal</button><button id="flip-vertical" disabled>Flip vertical</button>
+    </div>
+    <div class="annotation-tools">
+      <button id="text" aria-label="Add text">Add text</button>
+      <button id="mask">Add opaque block</button>
+    </div>
+    <details><summary>Drawing and selection</summary>
+    <div class="editor-tools">
+<label>Tool <select id="editor-tool">
         <option value="move">Move</option>
         <option value="rectangle-select">Rectangular selection</option><option value="ellipse-select">Elliptical selection</option>
         <option value="lasso-select">Lasso selection</option><option value="eyedropper">Eyedropper</option><option value="fill">Fill bucket</option><option value="brush">Brush</option><option value="pencil">Pencil</option>
         <option value="highlight">Highlight</option><option value="eraser">Eraser</option><option value="line">Line</option>
         <option value="arrow">Arrow</option><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option>
       </select></label>
+
       <label>Color <input id="draw-color" type="color" value="#6350df"></label>
       <label>Width <input id="draw-width" type="number" min="1" max="128" value="5"></label>
       <label>Tolerance <input id="fill-tolerance" type="number" min="0" max="255" value="24"></label>
-      <label><input id="draw-fill" type="checkbox"> Filled</label>
-      <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
-      <button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-reset">Fit</button><button id="zoom-actual">Actual size</button>
-      <button id="pan-mode" aria-pressed="false">Pan</button>
+      <label><input id="draw-fill" type="checkbox"> Filled shape</label>
       <button id="selection-crop" disabled>Set canvas to selection</button>
-      <button id="canvas-mode" aria-pressed="false">Canvas Size</button>
-      <button id="fit-all">Fit all layers</button>
-      <button id="crop-mode" aria-pressed="false" disabled>Crop image</button>
-    </div>
-    <div id="object-menu" class="object-menu" hidden></div>
+    </div></details>
+    <h2>Layers</h2><div id="layers"></div>
+    <details open><summary>Redactions</summary><div id="masks"></div></details>
+    <details><summary>Local images</summary>
+      <div id="slots"></div><div id="assets"></div><pre id="asset-details" hidden aria-label="Image inspection"></pre>
+    </details>
+  </aside>
+  <section class="stage" aria-label="Project preview">
+    <div class="stage-bar"><span id="descr"></span>
+    <div class="zoom-tools">
+      <button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output>
+      <button id="zoom-in" aria-label="Zoom in">+</button><button id="pan-mode" aria-pressed="false">Pan</button>
+    </div></div>
+<div id="object-menu" class="object-menu" hidden></div>
     <div id="drop" tabindex="0" aria-label="Canvas" aria-describedby="canvas-help">
       <canvas id="pasteboard" aria-hidden="true"></canvas>
       <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
@@ -71,18 +96,18 @@
         <svg id="selection-overlay" aria-hidden="true"></svg>
     <div id="empty-workspace" hidden class="empty-workspace">
       <strong>Start with an image</strong>
-      <p>Choose Add image layer, paste or drop an image, or capture your screen.</p>
+      <p>Choose Import Image, paste or drop an image, or capture your screen.</p>
     </div>
 
       </div>
     </div>
-    <label class="outside-control"><input id="show-outside" type="checkbox" checked> Show outside canvas</label>
+
     <output id="canvas-size-live" aria-live="polite"></output>
-    <small id="canvas-help">Drag layers or handles. Double-click text to edit. Hold Space to pan. Shift snaps rotation.</small>
-    <p id="status" role="status" aria-live="polite">Opening local workspace… If this persists, load dist/unpacked or dist/unpacked-dev in Chrome, then check the extension errors.</p>
+    <small id="canvas-help">Drag artwork or handles. Double-click text to edit. Hold Space to pan.</small>
   </section>
-  <aside class="panel" aria-label="Properties">
-    <h2>Canvas</h2>
+  <aside class="panel properties-pane" aria-label="Properties">
+    <h2>Selection</h2><div id="properties">Select artwork to edit its properties.</div>
+    <details><summary>Canvas settings</summary><button id="canvas-mode" aria-pressed="false">Canvas Size</button>
     <form id="canvas-form">
       <div class="grid"><label>Width<input name="width" type="number" min="1" required></label>
       <label>Height<input name="height" type="number" min="1" required></label></div>
@@ -93,10 +118,27 @@
       <button>Apply canvas</button>
     </form>
     <div class="actions"><button id="canvas-fit-layers">Fit canvas to layers</button><button id="canvas-fit-image">Fit canvas to image</button></div>
-    <h2>Selection</h2>
-    <div id="properties">Select a layer or redaction.</div>
+
+    </details>
+    <details><summary>Custom fonts</summary>
+      <label class="button font-import">Import custom fonts · Premium<input id="custom-font-files" aria-label="Import custom fonts · Premium" type="file" multiple accept=".zip,.ttf,.otf,.woff,.woff2"></label>
+      <div id="fonts"></div>
+    </details>
   </aside>
 </main>
+<p id="status" role="status" aria-live="polite">Opening local workspace… If this persists, load dist/unpacked or dist/unpacked-dev in Chrome, then check the extension errors.</p>
+<dialog id="close-project-dialog" aria-labelledby="close-project-title">
+  <h2 id="close-project-title">Save your work?</h2>
+  <p>Don't Save discards only pending edits. Your locally saved composition and originals stay available.</p>
+  <p id="close-status" role="status"></p>
+  <div class="actions"><button id="close-save" class="primary">Save</button><button id="close-discard">Don't Save</button><button id="close-cancel">Cancel</button></div>
+</dialog>
+<dialog id="privacy-dialog" aria-labelledby="privacy-title"><form method="dialog">
+  <h2 id="privacy-title">Privacy and permissions</h2>
+  <p>Edits, originals and fonts are stored in this browser profile. Editable backups include originals. Secure PNG export removes source metadata and flattens the opaque redactions.</p>
+  <p>SNAPIK reads a page image only after you choose its browser menu action. Screen capture always requires the browser’s picker and never requests audio.</p>
+  <button>Close</button>
+</form></dialog>
 <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
   <form method="dialog"><h2 id="shortcut-title">Global screenshot shortcut</h2>
     <p id="shortcut-state"></p>

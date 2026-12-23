@@ -25,7 +25,7 @@ Prioritize batch + recipes + multi-output exports first; these share the determi
 
 ## Owner-approved business model
 
-Snipak Premium costs **$4.99 USD, one-time** through the established ReDown-style Stripe Checkout and license activation/recovery format, with separate Snipak product, price and entitlement identity. Actual Stripe configuration, tax handling, refund terms, update coverage, support and distribution terms require qualification and owner approval before launch. See [COMMERCE.md](COMMERCE.md). Do not promise lifetime future services with recurring costs. If later offering a genuinely server-backed optional service, give it separate explicit pricing, consent, privacy policy and graceful independent operation. No subscription requirement for local editing. No fake urgency or misleading conversion claims.
+SNAPIK Premium costs **$4.99 USD, one-time** through the established ReDown-style Stripe Checkout and license activation/recovery format, with separate SNAPIK product, price and entitlement identity. Actual Stripe configuration, tax handling, refund terms, update coverage, support and distribution terms require qualification and owner approval before launch. See [COMMERCE.md](COMMERCE.md). Do not promise lifetime future services with recurring costs. If later offering a genuinely server-backed optional service, give it separate explicit pricing, consent, privacy policy and graceful independent operation. No subscription requirement for local editing. No fake urgency or misleading conversion claims.
 
 ## Custom fonts
 

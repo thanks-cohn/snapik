@@ -13,7 +13,7 @@ type IntakeNotice = 'capture-cancelled'|'capture-unavailable'|'queued'|'sent'|'u
 
 async function workspaceContexts() {
   const contexts=await chrome.runtime.getContexts({contextTypes:['TAB']});
-  return contexts.filter(context=>context.documentUrl?.split('#')[0]===workspaceUrl && context.tabId>=0);
+  return contexts.filter(context=>context.documentUrl?.split(/[?#]/)[0]===workspaceUrl && context.tabId>=0);
 }
 
 async function openWorkspace(notice?:IntakeNotice) {
@@ -34,14 +34,15 @@ async function openWorkspace(notice?:IntakeNotice) {
 }
 
 chrome.action.onClicked.addListener(()=>{
-  openingWorkspace ??= openWorkspace().catch(error=>console.error('Could not open Snipak workspace',error))
+  void chrome.action.setBadgeText?.({text:''}).catch(()=>{});
+  openingWorkspace ??= openWorkspace().catch(error=>console.error('Could not open SNAPIK workspace',error))
     .finally(()=>{openingWorkspace=undefined;});
 });
 
 chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
-    chrome.contextMenus.create({id:menuId,title:'Send image to Snipak',contexts:['image']},()=>{
-      if (chrome.runtime.lastError) console.error('Could not register Snipak image menu',chrome.runtime.lastError.message);
+    chrome.contextMenus.create({id:menuId,title:'Send image to SNAPIK',contexts:['image']},()=>{
+      if (chrome.runtime.lastError) console.error('Could not register SNAPIK image menu',chrome.runtime.lastError.message);
     });
   });
 });
@@ -78,10 +79,20 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
   intakeQueue=intakeQueue.then(async()=>{
     if (openingWorkspace) await openingWorkspace;
     await openWorkspace(await sendImage(await work));
-  }).catch(()=>console.error('Could not show Snipak image intake result'));
+  }).catch(()=>console.error('Could not show SNAPIK image intake result'));
 });
 
 chrome.commands.onCommand.addListener(command=>{
   if(command!=='capture-screen') return;
   runShortcut();
+});
+
+chrome.runtime.onMessage.addListener((message,sender)=>{
+  if(sender.id!==chrome.runtime.id||sender.url?.split('#')[0]!==chrome.runtime.getURL('capture.html')||
+    message?.type!=='snipar.image-menu-result') return;
+  if(message.notice==='capture-unavailable'||message.notice==='capture-saved') {
+    void chrome.action.setBadgeText({text:'!'}).catch(()=>{});
+    void chrome.action.setTitle({title:message.notice==='capture-saved'?'SNAPIK · Screenshot saved. Reopen it from File.':
+      'SNAPIK · Shortcut capture failed. Try Capture screen or Import Image.'}).catch(()=>{});
+  }
 });
