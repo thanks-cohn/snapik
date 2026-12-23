@@ -826,6 +826,129 @@
         "unexpected": true
       },
       "expect": "INVALID_REQUEST"
+    },
+    {
+      "type": "project.create",
+      "payload": {
+        "id": "transform-proof",
+        "title": "Transform proof",
+        "image": {
+          "resourceId": "$image",
+          "id": "transform-image"
+        }
+      }
+    },
+    {
+      "type": "layer.put",
+      "project": "transform-proof",
+      "payload": {
+        "kind": "image",
+        "id": "transform-image",
+        "asset": "$image",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 4,
+          "height": 2
+        },
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "opacity": 1,
+        "visible": true,
+        "locked": false
+      },
+      "expectCanvas": {
+        "width": 4,
+        "height": 4
+      }
+    },
+    {
+      "type": "canvas.bounds",
+      "project": "transform-proof",
+      "payload": {
+        "size": {
+          "width": 4,
+          "height": 2
+        },
+        "x": 0,
+        "y": 0
+      },
+      "expectCanvas": {
+        "width": 4,
+        "height": 2
+      }
+    },
+    {
+      "type": "layer.put",
+      "project": "transform-proof",
+      "payload": {
+        "kind": "image",
+        "id": "transform-image",
+        "asset": "$image",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 4,
+          "height": 2
+        },
+        "rotation": 90,
+        "flipX": false,
+        "flipY": false,
+        "opacity": 1,
+        "visible": true,
+        "locked": false
+      },
+      "accommodateCanvas": true,
+      "expectCanvas": {
+        "width": 2,
+        "height": 4
+      }
+    },
+    {
+      "type": "history.undo",
+      "project": "transform-proof",
+      "payload": {},
+      "expectCanvas": {
+        "width": 4,
+        "height": 2
+      }
+    },
+    {
+      "type": "history.redo",
+      "project": "transform-proof",
+      "payload": {},
+      "expectCanvas": {
+        "width": 2,
+        "height": 4
+      }
+    },
+    {
+      "type": "layer.put",
+      "project": "transform-proof",
+      "payload": {
+        "kind": "image",
+        "id": "transform-image",
+        "asset": "$image",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 10000,
+          "height": 10000
+        },
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "opacity": 1,
+        "visible": true,
+        "locked": false
+      },
+      "accommodateCanvas": true,
+      "expect": "RESOURCE_LIMIT",
+      "expectCanvas": {
+        "width": 2,
+        "height": 4
+      }
     }
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "events": [
+    {
+      "type": "focusin",
+      "target": "direct-text",
+      "focus": "direct-text",
+      "revision": "4"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "640 × 320 px",
+  "revision": 4,
+  "selected": "Text",
+  "activeTab": "Untitled",
+  "textEditor": true,
+  "textValue": "Text",
+  "focus": "direct-text",
+  "devicePixelRatio": 1
+}

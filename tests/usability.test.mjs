@@ -166,7 +166,7 @@ test('layer arrows, Delete, text focus and unsaved close use durable existing co
     assert.equal(await input.inputValue(),'Unsaved writing');
     await page.getByRole('button',{name:'Close Untitled',exact:true}).click();
     await page.locator('#close-save').click();
-    await page.locator('#closed-view').waitFor();
+    await page.locator('#workspace[data-no-composition]').waitFor();
     await page.locator('#file-trigger').click();
     await page.locator('#project-picker').selectOption({value:'workspace'});
     await page.getByRole('button',{name:'Unsaved writing',exact:true}).waitFor();
@@ -255,7 +255,7 @@ test('Save failure keeps draft and view open; discard leaves persisted artwork i
     assert.equal(await page.locator('#close-project-dialog').isVisible(),true);
     assert.equal(await page.locator('#properties input[name=X]').inputValue(),'8');
     await page.locator('#close-discard').click();
-    await page.locator('#closed-view').waitFor();
+    await page.locator('#workspace[data-no-composition]').waitFor();
     await page.locator('#file-trigger').click();
     await page.locator('#project-picker').selectOption('workspace');
     await page.getByRole('button',{name:'Image',exact:true}).click();

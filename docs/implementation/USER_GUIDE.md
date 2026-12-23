@@ -43,3 +43,11 @@ Use **Rectangular selection**, **Elliptical selection**, or **Lasso selection** 
 **Quality tools** provides local premium previews for PSNR/SSIM, target-size optimization, multiple output formats, and PNG profiles. These controls are testable with the Local QA grant. No checkout is connected. Standard Export and Copy Image remain free.
 
 Use the header’s **Composition** picker to switch named documents, **New** to open a blank composition, and **Rename** to set its title. Each composition retains its own undo history. A global screenshot always opens a separate composition. A web image opens a separate composition when the current one contains artwork, leaving the previous composition in the picker. File imports, drop and paste are explicit layer additions to the selected composition. Backups export the current composition, so back up each important project separately before uninstalling or clearing storage.
+
+### Direct artwork and text
+
+Click artwork to select it or drag it in one movement. The bright outline tracks selection. Drag a corner to resize or the raised handle to rotate. Keyboard users can Tab to a handle and use arrow keys. Click empty canvas space to clear selection. Topmost visible artwork receives the hit. Locked artwork can be selected but cannot be transformed.
+
+Add text starts editing in place. Double-click existing text to edit it. Type and select text using ordinary keyboard controls. Tab or click out to save the text group, use Ctrl/Cmd+S to save explicitly, or Escape to discard the unsaved typing. Typography changes appear through the selected text layer without Apply. When closing the last composition, the empty workspace stays open. Import Image and Add text create a composition, and File reopens saved work.
+
+Rotating a full-canvas image fits the new orientation. In a layered composition, transformations can expand the canvas so existing artwork and redaction positions retain their relationship. Use Canvas settings → Canvas Size to adjust the document border separately from the artwork. After an automatic expansion involving redactions, review the coverage before sharing.

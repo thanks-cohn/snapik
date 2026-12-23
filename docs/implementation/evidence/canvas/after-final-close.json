@@ -1,0 +1,19 @@
+{
+  "events": [
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    }
+  ],
+  "status": "Files imported.",
+  "dimensions": "No composition open",
+  "revision": 3,
+  "selected": null,
+  "activeTab": null,
+  "textEditor": false,
+  "textValue": "",
+  "focus": "drop",
+  "devicePixelRatio": 1
+}

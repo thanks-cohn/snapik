@@ -1,0 +1,127 @@
+{
+  "events": [
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "focusin",
+      "target": "direct-text",
+      "focus": "direct-text",
+      "revision": "8"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "direct-text",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "direct-text",
+      "revision": "8"
+    },
+    {
+      "type": "dblclick",
+      "target": "drop",
+      "focus": "direct-text",
+      "revision": "8"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "640 × 320 px",
+  "revision": 9,
+  "selected": "Image",
+  "activeTab": "Other artwork",
+  "textEditor": false,
+  "textValue": "Text",
+  "focus": "drop",
+  "devicePixelRatio": 1
+}

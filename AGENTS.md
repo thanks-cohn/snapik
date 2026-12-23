@@ -2,9 +2,13 @@
 
 Read README.md and linked design documents before implementing. Do not mistake proposed examples for executable schemas or shipped capabilities.
 
-## Active assignment on ui-usability-polish
+## Active assignment on canvas-transform-polish
 
-**Read and execute [CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md) first.** Stay on `ui-usability-polish`, based on the verified 0.2.0 preview at `0c4a0ac`. This focused owner follow-up supersedes conflicting branch, scope, and delivery instructions from the earlier product-completion work order. Preserve the existing architecture, free/premium policy, privacy and safety requirements below. Do not resume unrelated deferred features or switch branches. Commit and push the tested changes to this branch only.
+The owner follow-up starts at `f0d96bb` and authorizes canvas interaction, live text and typography, safe final-view closure, and canvas sizing repairs on `canvas-transform-polish`. The [incident report](docs/implementation/CANVAS_INTERACTION_ROOT_CAUSE.md) documents how to reproduce, trace, test and verify these paths. Run packaged pointer/keyboard qualification on both profiles and record installed-browser limitations separately. The prior usability work order remains reference for the controls and contracts this branch preserves. Push verified work to this branch only.
+
+## Prior assignment on ui-usability-polish (reference)
+
+**[CODEX_UI_USABILITY.md](CODEX_UI_USABILITY.md)** governed the work on `ui-usability-polish`, based on the verified 0.2.0 preview at `0c4a0ac`. This focused owner follow-up supersedes conflicting branch, scope, and delivery instructions from the earlier product-completion work order. Preserve the existing architecture, free/premium policy, privacy and safety requirements below. Do not resume unrelated deferred features or switch branches. Its original delivery instructions apply to that historical work.
 
 ## Prior assignment on product-completion (reference only)
 

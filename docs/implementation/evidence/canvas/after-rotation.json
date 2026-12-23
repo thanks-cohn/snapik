@@ -1,0 +1,67 @@
+{
+  "events": [
+    {
+      "type": "pointerdown",
+      "target": "drop",
+      "focus": "",
+      "revision": "3"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "3"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "320 × 640 px",
+  "revision": 4,
+  "selected": "Image",
+  "activeTab": "Untitled",
+  "textEditor": false,
+  "textValue": "",
+  "focus": "turn-right",
+  "devicePixelRatio": 2
+}

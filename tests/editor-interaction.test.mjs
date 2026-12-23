@@ -106,18 +106,19 @@ test('packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan 
     // Add a text layer and move its numeric box into the small fixture canvas.
     await page.getByRole('button',{name:'Add text'}).click();
     await page.locator('#status').getByText('Saved locally.').waitFor();
-    for(const [key,val] of [['X','1'],['Y','1'],['Width','6'],['Height','4'],['Font size','2']]) {
-      await property(key).fill(val);
-    }
+    await property('Font size').fill('2');
+    await property('Font size').press('Tab');
+    await page.locator('#status').getByText('Text style saved locally.').waitFor();
+    for(const [key,val] of [['X','1'],['Y','1'],['Width','6'],['Height','4']]) await property(key).fill(val);
     await page.locator('#properties').getByRole('button',{name:'Apply changes'}).click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
     await page.locator('#drop').scrollIntoViewIfNeeded();
     const current=await board.boundingBox();
     const click={x:current.x+current.width/5,y:current.y+current.height/5};
     await page.mouse.dblclick(click.x,click.y);
-    const dialog=page.getByRole('dialog',{name:'Edit canvas text'});
-    await dialog.getByLabel('Text').fill('Direct edit');
-    await dialog.getByRole('button',{name:'Apply text'}).click();
+    const inline=page.getByRole('textbox',{name:'Edit canvas text'});
+    await inline.fill('Direct edit');
+    await page.keyboard.press('Control+Enter');
     await page.locator('#layers').getByRole('button',{name:'Direct edit'}).waitFor();
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Saved locally.');
     const beforeText=await revision();

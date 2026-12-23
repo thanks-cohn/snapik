@@ -31,8 +31,21 @@ jobs:
       - run: npm audit
       - run: npm run typecheck
       - run: npm test
+        env:
+          SNAPIK_CANVAS_EVIDENCE: dist/evidence/canvas
       - run: npm run package
       - run: npm run package:dev
+      - name: Record package and browser identity
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          test -f dist/evidence/canvas/unpacked-dev-rotation.json
+          {
+            git rev-parse HEAD
+            node --version
+            python3 --version
+            "$SNIPAK_CHROMIUM" --version
+            cat dist/SHA256SUMS.txt
+          } | tee dist/evidence/build.txt >> "$GITHUB_STEP_SUMMARY"
       - run: node tools/harness.mjs run "${RUNNER_TEMP}/snipar-trace.json"
       - run: node tools/harness.mjs replay "${RUNNER_TEMP}/snipar-trace.json"
       - name: Account for commands, interfaces and reproducible outcomes

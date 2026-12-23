@@ -78,7 +78,7 @@ export const command = z.discriminatedUnion('type', [
   op('inbox.clear',z.strictObject({slot:id})),
   op('canvas.bounds',z.strictObject({size:dimensions,background:color.nullable().optional(),x:z.int().min(-65536).max(65536),y:z.int().min(-65536).max(65536)})),
   op('canvas.set',z.strictObject({size:dimensions, background:color.nullable()})),
-  op('layer.put',layer),
+  op('layer.put',layer).extend({accommodateCanvas:z.literal(true).optional()}),
   op('layer.placeImage',z.strictObject({resourceId:digest,id,emptyOnly:z.boolean().optional()})),
   op('layer.placeBefore',z.strictObject({id,before:id})),
   op('layer.reorder',z.strictObject({id,target:z.enum(['front','back','forward','backward'])})),

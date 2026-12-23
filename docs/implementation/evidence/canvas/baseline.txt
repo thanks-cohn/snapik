@@ -1,0 +1,60 @@
+f0d96bb81084e6c6d6bcddc7f80a54d50d0bf9b3
+v24.22.3
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+✖ unpacked rotates a directly selected landscape without clipping and writes oriented PNG pixels (4828.565553ms)
+✖ unpacked starts live text with the keyboard and leaves the next composition interactive (2398.381778ms)
+✖ unpacked-dev rotates a directly selected landscape without clipping and writes oriented PNG pixels (3107.248718ms)
+✖ unpacked-dev starts live text with the keyboard and leaves the next composition interactive (3249.429707ms)
+✖ a real drag in an older tab survives another composition’s revision (13656.009353ms)
+✖ the last composition can close, import, reopen and close again without a browser refresh (2829.458981ms)
+✖ typography color updates text directly and survives history, reload and PNG export (5936.314203ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 0
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+✖ an open but untouched text edit cannot block direct interaction after switching compositions (5883.272397ms)
+✖ keyboard activation of existing text does not type a newline (1298.888763ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7631.882747
+
+Observed baseline assertions (elapsed times vary)
+  [2m  - waiting for locator('#layers [aria-pressed=true]')[22m
+    actual: '\n',
+    expected: 'Text',
+  + actual - expected
+  + '640 × 320 px'
+  - '320 × 640 px'
+    actual: '640 × 320 px',
+    expected: '320 × 640 px',
+  + actual - expected
+  + 'text'
+  - 'direct-text'
+    actual: 'text',
+    expected: 'direct-text',
+  + actual - expected
+  + '640 × 320 px'
+  - '320 × 640 px'
+    actual: '640 × 320 px',
+    expected: '320 × 640 px',
+  + actual - expected
+  + 'text'
+  - 'direct-text'
+    actual: 'text',
+    expected: 'direct-text',
+  + actual - expected
+  + 'The workspace changed. Refresh and repeat the action.'
+  - 'Saved locally.'
+    actual: 'The workspace changed. Refresh and repeat the action.',
+    expected: 'Saved locally.',
+    actual: false,
+    expected: true,
+  [2m  - waiting for locator('#status').getByText('Text style saved locally.') to be visible[22m

@@ -1,0 +1,55 @@
+Corrected packaged editor
+v24.22.3
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+Python 3.12.14
+
+✔ unpacked rotates a directly selected landscape without clipping and writes oriented PNG pixels (5706.001147ms)
+✔ unpacked starts live text with the keyboard and leaves the next composition interactive (3727.997841ms)
+✔ unpacked-dev rotates a directly selected landscape without clipping and writes oriented PNG pixels (4423.937082ms)
+✔ unpacked-dev starts live text with the keyboard and leaves the next composition interactive (3661.67995ms)
+✔ a real drag in an older tab survives another composition’s revision (12824.152661ms)
+✔ the last composition can close, import, reopen and close again without a browser refresh (3339.579263ms)
+✔ typography color updates text directly and survives history, reload and PNG export (3209.220568ms)
+✔ locked, hidden and overlapping artwork keeps stacking and keyboard handle behavior (2508.339619ms)
+✔ all typography controls save through the live text target without discarding its native input (2380.425223ms)
+✔ an open but untouched text edit cannot block direct interaction after switching compositions (1860.143376ms)
+✔ a stale gesture on the same composition is rejected and the next gesture can proceed (12796.880722ms)
+✔ keyboard activation of existing text does not type a newline (1314.046748ms)
+✔ packaged canvas supports drag, rotated resize, crop, text edit, zoom, pan and undo (7042.370824ms)
+✔ Ctrl+V and file drop import images into the packaged workspace (1945.582463ms)
+✔ native image menu adapter imports original bytes and reports denied and malformed sources (2327.566522ms)
+✔ outside artwork stays selectable and canvas top-left expansion is transactional (3016.294412ms)
+✔ brush and non-destructive eraser are independent undoable layers (4287.183846ms)
+✔ selection bounds constrain fill and can resize the document (5090.257088ms)
+✔ packaged workspace imports, edits, exports and reloads in Chromium (4720.503084ms)
+✔ QA package requires an opt-in and reaches premium operations through the dispatcher (3420.552329ms)
+✔ capture requests video only, preserves cancellation and stops the sampled stream (1608.22061ms)
+✔ premium format batch exposes verified downloads through the consumer dialog (5941.831343ms)
+✔ named compositions retain edits and undo state across switches and reload (3199.318768ms)
+✔ offline presets and paid custom font ZIPs use the original face and central policy (4062.387891ms)
+Imported 40 owner font faces in 3677 ms.
+✔ owner ZIP imports all 40 faces and stays available after QA reload (6587.169768ms)
+✔ quality pipeline verifies real encoded output, cancellation, budgets and capability gates (1464.71173ms)
+✔ real Chromium renders, masks, reopens and restores a deterministic project (1795.847518ms)
+✔ packaged toolbar opens one workspace and focuses an existing workspace (66.13878ms)
+✔ shortcut page saves once before opening a bound editor and cancels without another tab (1599.611954ms)
+✔ both profiles have coherent controls across responsive breakpoints and themes (5793.433974ms)
+✔ scoped views keep history and Save isolated across two live browser tabs (13584.702321ms)
+✔ layer arrows, Delete, text focus and unsaved close use durable existing commands (1898.341438ms)
+✔ dragged redaction exposes only the deliberately uncovered original area in final PNG (2457.671841ms)
+✔ rapid font changes use the latest choice and preserve pending text on that layer (1877.249913ms)
+✔ Save failure keeps draft and view open; discard leaves persisted artwork intact (1643.863956ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 58333.819798
+
+Typecheck, npm audit, 102-family catalog, Git LFS and both replay paths passed.
+Catalog 31/31, named controls 63/63, conformance 31 positive and 31 negative, 13 distinct error codes.
+Both ZIP member inventories and SHA-256 checks passed.
+36f3c769905275448b4554d10d40698de33a7b191294107d0568a8298a564868  snipar.zip
+716057805f1928b17756f4330c09a8ac8cf575d14fbe34e81816fc39316e37c5  snipar-dev.zip

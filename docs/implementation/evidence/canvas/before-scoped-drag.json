@@ -1,0 +1,38 @@
+[
+  {
+    "type": "pointerdown",
+    "target": "artboard",
+    "focus": "",
+    "revision": "4"
+  },
+  {
+    "type": "focusin",
+    "target": "drop",
+    "focus": "drop",
+    "revision": "4"
+  },
+  {
+    "type": "gotpointercapture",
+    "target": "drop",
+    "focus": "drop",
+    "revision": "4"
+  },
+  {
+    "type": "pointerup",
+    "target": "drop",
+    "focus": "drop",
+    "revision": "4"
+  },
+  {
+    "type": "lostpointercapture",
+    "target": "drop",
+    "focus": "drop",
+    "revision": "4"
+  },
+  {
+    "type": "click",
+    "target": "drop",
+    "focus": "drop",
+    "revision": "4"
+  }
+]

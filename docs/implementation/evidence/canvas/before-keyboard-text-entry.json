@@ -1,0 +1,26 @@
+{
+  "events": [
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "keydown",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4",
+      "key": "Enter"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "640 × 320 px",
+  "revision": 4,
+  "selected": "Text",
+  "activeTab": "Untitled",
+  "textEditor": true,
+  "textValue": "\n",
+  "focus": "TEXTAREA",
+  "devicePixelRatio": 1
+}

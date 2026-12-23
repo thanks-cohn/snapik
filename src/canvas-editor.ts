@@ -5,7 +5,7 @@ import type {Layer,Project,Resource} from './contracts.js';
 
 type Bounds=Layer['rect'];
 type View = {
-  project:Project; resources:Resource[]; selected:string|undefined;
+  project:Project; projectId:string|null; resources:Resource[]; selected:string|undefined;
   viewport(view:{x:number;y:number;scale:number;width:number;height:number}|undefined):void;
   resizeCanvas(bounds:Bounds):void;
   add(layer:Drawing):void;
@@ -13,7 +13,11 @@ type View = {
   context(layer:Layer,screen:Point):void;
   isMask(id:string):boolean;
   pixelTool(tool:'eyedropper'|'fill',p:Point,region?:Region):void;
-  select(id?:string):void; commit(layer:Layer,previous:Layer):Promise<boolean>; draft(layer?:Layer):void; busy():boolean;
+  select(id?:string):void;
+  commit(layer:Layer,previous:Layer,scope:string,accommodate?:boolean):Promise<boolean>;
+  draft(layer?:Layer):void; busy():boolean;
+  saveText():void; settleText():void;
+  textFamily(layer:Extract<Layer,{kind:'text'}>):Promise<string>;
 };
 
 const svg=(tag:string,attributes:Record<string,string|number>)=>{
@@ -55,24 +59,27 @@ export function canvasEditor(get:()=>View) {
     if(stroke.tool!=='eraser') return drawing(stroke.strokeId,stroke.tool,stroke.color,stroke.width,stroke.filled,stroke.points);
   }
   const panButton=document.querySelector<HTMLButtonElement>('#pan-mode')!;
-  const dialog=document.querySelector<HTMLDialogElement>('#direct-text')!;
-  const text=dialog.querySelector('textarea')!;
+  const text=document.querySelector<HTMLTextAreaElement>('#direct-text')!;
+  let composing=false;
+  let settleAfterComposition=false;
   let sideFocus:string|undefined;
   let editing:Extract<Layer,{kind:'text'}>|undefined;
   let viewZoom=1,offset={x:0,y:0},scale=1;
   let cropId:string|undefined,panMode=false,space=false;
-  let lastTextTap:{id:string;time:number;point:Point}|undefined;
-  type Edit={id:number;start:Point;screen:Point;layer:Layer;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
+  let lastTextTap:{id:string;scope:string;time:number;point:Point}|undefined;
+  type Edit={id:number;start:Point;screen:Point;layer:Layer;scope:string;mode:'move'|'resize'|'turn'|'crop';edge?:Edge;size?:Size;draft?:Layer};
   let action:Edit|Stroke|{id:number;mode:'selection';screen:Point;previous?:Region}|{id:number;mode:'canvas';screen:Point;edge:Edge;size:Size;draft?:Bounds}|{id:number;mode:'pan';screen:Point;offset:Point}|undefined;
   const pick=(point:Point)=>{
     const {canvas,layers}=get().project;
     if(!outside.checked&&(point.x<0||point.y<0||point.x>canvas.width||point.y>canvas.height)) return;
-    return [...layers].reverse().find(layer=>layer.visible&&contains(layer,point));
+    const outsideCanvas=point.x<0||point.y<0||point.x>canvas.width||point.y>canvas.height;
+    return [...layers].reverse().find(layer=>layer.visible&&layer.opacity>0&&
+      (!outsideCanvas||!get().isMask(layer.id))&&contains(layer,point));
   };
   const selected=()=>get().project.layers.find(layer=>layer.id===get().selected);
   const at=(x:number,y:number)=>{
-    const origin=board.getBoundingClientRect();
-    return {x:(x-origin.left)/scale,y:(y-origin.top)/scale};
+    const matrix=overlay.getScreenCTM();
+    return matrix?new DOMPoint(x,y).matrixTransform(matrix.inverse()):{x:0,y:0};
   };
   const localScreen=(x:number,y:number)=>{
     const origin=stage.getBoundingClientRect();
@@ -90,6 +97,7 @@ export function canvasEditor(get:()=>View) {
     stage.classList.toggle('show-exterior',outside.checked);
     get().viewport(outside.checked?{x:(stage.clientWidth-w)/2+offset.x,y:(stage.clientHeight-h)/2+offset.y,
       scale,width:stage.clientWidth,height:stage.clientHeight}:undefined);
+    positionText();
     outline();
   }
   function outline() {
@@ -97,7 +105,21 @@ export function canvasEditor(get:()=>View) {
     if (cropId && (layer?.id!==cropId || layer.locked || !layer.visible)) cropId=undefined;
     cropButton.disabled=layer?.kind!=='image'||layer.locked||!layer.visible;
     cropButton.setAttribute('aria-pressed',String(Boolean(cropId)));
+    const focused=overlay.contains(document.activeElement)?document.activeElement?.getAttribute('data-handle-key'):null;
     overlay.replaceChildren();
+    const handle=(mode:string,x:number,y:number,edge?:Edge)=>{
+      const circle=svg('circle',{cx:x,cy:y,r:9/scale,class:'editor-handle'+(mode==='canvas'?' editor-canvas-handle':''),
+        tabindex:0,role:'button','aria-label':mode==='turn'?'Rotate selected artwork':
+          (mode==='canvas'?'Resize canvas':mode==='crop'?'Crop image':'Resize selected artwork')+
+          ' '+[edge?.y===-1?'top':edge?.y===1?'bottom':'',edge?.x===-1?'left':edge?.x===1?'right':''].filter(Boolean).join(' ')});
+      circle.dataset.editorHandle=mode;
+      circle.dataset.handleKey=mode+'/'+(edge?.x??0)+'/'+(edge?.y??0);
+      if(edge){circle.dataset.x=String(edge.x);circle.dataset.y=String(edge.y);}
+      if(focused===circle.dataset.handleKey) requestAnimationFrame(()=>{
+        if(circle.isConnected&&document.activeElement===document.body)circle.focus({preventScroll:true});
+      });
+      return circle;
+    };
     selectionCrop.disabled=!region || regionBounds(region).width<1 || regionBounds(region).height<1;
     if(region?.points.length) {
       const bounds=regionBounds(region);
@@ -115,10 +137,7 @@ export function canvasEditor(get:()=>View) {
       live.value=width+' × '+height+' px';
       overlay.append(svg('rect',{x,y,width,height,class:'editor-canvas-bounds','vector-effect':'non-scaling-stroke'}));
       for(const edge of [...edges,...cropEdges]) {
-        const handle=svg('circle',{cx:x+width*(edge.x+1)/2,cy:y+height*(edge.y+1)/2,
-          r:7/scale,class:'editor-handle editor-canvas-handle'});
-        handle.dataset.editorHandle='canvas';handle.dataset.x=String(edge.x);handle.dataset.y=String(edge.y);
-        overlay.append(handle);
+        overlay.append(handle('canvas',x+width*(edge.x+1)/2,y+height*(edge.y+1)/2,edge));
       }
       return;
     }
@@ -130,17 +149,12 @@ export function canvasEditor(get:()=>View) {
       'vector-effect':'non-scaling-stroke'}));
     if (!layer.locked) {
       for (const edge of cropId?cropEdges:edges) {
-        const h=svg('circle',{cx:width*edge.x/2,cy:height*edge.y/2,r:6/scale,class:'editor-handle'});
-        h.dataset.editorHandle=cropId?'crop':'resize';
-        h.dataset.x=String(edge.x);h.dataset.y=String(edge.y);
-        group.append(h);
+        group.append(handle(cropId?'crop':'resize',width*edge.x/2,height*edge.y/2,edge));
       }
       if (!cropId&&!get().isMask(layer.id)) {
-        group.append(svg('line',{x1:0,y1:-height/2,x2:0,y2:-height/2-24/scale,class:'editor-bounds',
+        group.append(svg('line',{x1:0,y1:-height/2,x2:0,y2:-height/2-27/scale,class:'editor-bounds',
           'vector-effect':'non-scaling-stroke'}));
-        const handle=svg('circle',{cx:0,cy:-height/2-24/scale,r:6/scale,class:'editor-handle'});
-        handle.dataset.editorHandle='turn';
-        group.append(handle);
+        group.append(handle('turn',0,-height/2-27/scale));
       }
     }
     overlay.append(group);
@@ -154,48 +168,78 @@ export function canvasEditor(get:()=>View) {
     viewZoom=value;
     layout();
   }
-  function startText(layer:Layer|undefined) {
-    if (layer?.kind!=='text'||layer.locked||!layer.visible||get().busy()||dialog.open) return;
+  function positionText(layer=editing) {
+    if(!layer)return;
+    const {rect,rotation,flipX,flipY,fontSize,spacing,weight,italic,lineHeight,align,color}=layer;
+    const [r,g,b]=[1,3,5].map(index=>Number.parseInt(color.slice(index,index+2),16));
+    const luminance=[r,g,b].map(value=>{
+      const channel=value/255;
+      return channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4;
+    });
+    const lightInk=.2126*luminance[0]+.7152*luminance[1]+.0722*luminance[2]>.179;
+    Object.assign(text.style,{
+      backgroundColor:lightInk?'#111522':'#ffffff',
+      left:rect.x*scale+'px',top:rect.y*scale+'px',width:rect.width*scale+'px',height:rect.height*scale+'px',
+      transform:`rotate(${rotation}deg) scale(${flipX?-1:1},${flipY?-1:1})`,
+      fontSize:fontSize*scale+'px',letterSpacing:(spacing??0)*scale+'px',
+      fontWeight:String(weight??400),fontStyle:italic?'italic':'normal',lineHeight:String(lineHeight??1.2),
+      textAlign:align,color
+    });
+  }
+  function syncTextFamily(layer:Extract<Layer,{kind:'text'}>) {
+    void get().textFamily(layer).then(family=>{
+      if(editing===layer)text.style.fontFamily=family;
+    },()=>{if(editing===layer)get().notice('The text font could not be loaded for preview.');});
+  }
+  function startText(layer:Layer|undefined,selectAll=false) {
+    if(layer?.kind!=='text'||layer.locked||!layer.visible||editing) return;
     editing=layer;
     text.value=layer.text;
-    const position=board.getBoundingClientRect(),area=stage.getBoundingClientRect();
-    const x=clamp(position.left+layer.rect.x*scale,area.left+8,Math.max(area.left+8,area.right-270));
-    const y=clamp(position.top+layer.rect.y*scale,area.top+8,Math.max(area.top+8,area.bottom-200));
-    Object.assign(dialog.style,{position:'fixed',inset:'auto',left:x+'px',top:y+'px',margin:'0',width:'min(265px, 85vw)'});
-    dialog.show();
-    text.focus();
-    text.select();
+    text.style.fontFamily='sans-serif';
+    text.hidden=false;
+    positionText();
+    syncTextFamily(layer);
+    text.focus({preventScroll:true});
+    if(selectAll)text.select();
+    else text.setSelectionRange(text.value.length,text.value.length);
     outline();
   }
-  dialog.querySelector('form')!.onsubmit=async event=>{
-    event.preventDefault();
-    const layer=editing;
-    const value=text.value;
-    if (!layer||value===layer.text||await get().commit({...layer,text:value},layer)) dialog.close();
-  };
-  function cancelText() {
-    const panel=document.querySelector<HTMLTextAreaElement>('#properties textarea[name=Text]');
-    if(editing&&panel) panel.value=editing.text;
-    dialog.close();
-  }
-  dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=cancelText;
-  dialog.onclose=()=>{editing=undefined;get().draft();outline();stage.focus();};
-  text.oninput=()=>{
+  function finishText(focus=false) {
     if(!editing) return;
-    get().draft({...editing,text:text.value});
-    const panel=document.querySelector<HTMLTextAreaElement>('#properties textarea[name=Text]');
-    if(panel) panel.value=text.value;
+    editing=undefined;
+    composing=false;settleAfterComposition=false;
+    text.hidden=true;
+    get().draft();
+    outline();
+    if(focus)stage.focus({preventScroll:true});
+  }
+  text.oninput=()=>{
+    if(editing)get().draft({...editing,text:text.value});
+  };
+  text.addEventListener('compositionstart',()=>{composing=true;});
+  text.addEventListener('compositionend',()=>{
+    composing=false;
+    if(settleAfterComposition){settleAfterComposition=false;get().settleText();}
+  });
+  const typographyControl=(target:EventTarget|null)=>target instanceof Element&&
+    Boolean(target.closest('#properties [data-typography],#properties [data-font-browser]'));
+  text.onblur=event=>{
+    if(!editing||typographyControl(event.relatedTarget))return;
+    if(composing){settleAfterComposition=true;return;}
+    if(text.value===editing.text)finishText();
+    else get().settleText();
   };
   text.onkeydown=event=>{
-    if(event.isComposing) return;
-    if(event.key==='Escape'){event.preventDefault();cancelText();return;}
-    if (event.key==='Enter' && (event.ctrlKey||event.metaKey)) {
-      event.preventDefault();
-      dialog.querySelector('form')!.requestSubmit();
+    if(event.isComposing||composing)return;
+    if(event.key==='Escape'){event.preventDefault();finishText(true);}
+    else if((event.ctrlKey||event.metaKey)&&['Enter','s'].includes(event.key)){
+      event.preventDefault();get().saveText();
     }
   };
   stage.addEventListener('pointerdown',event=>{
-    if (dialog.open||action || get().busy() || (event.button!==0&&event.button!==1)) return;
+    const view=get();
+    if(action||event.target===text||!event.isPrimary||(event.button!==0&&event.button!==1)||!view.projectId) return;
+    if(view.busy()){view.notice('Please wait for the current action to finish.');return;}
     const screen={x:event.clientX,y:event.clientY};
     stage.focus({preventScroll:true});
     if (space||panMode||event.button===1) action={id:event.pointerId,screen,mode:'pan',offset};
@@ -227,18 +271,18 @@ export function canvasEditor(get:()=>View) {
       const start=at(screen.x,screen.y);
       const handle=(event.target as SVGElement).dataset.editorHandle;
       const layer=handle?selected():pick(start);
-      get().select(layer?.id);
-      if (!layer||layer.locked) return;
+      if(layer?.id!==get().selected)get().select(layer?.id);
+      if (!layer||layer.locked) {lastTextTap=undefined;return;}
       const mode=handle==='resize'||handle==='turn'||handle==='crop'?handle:'move';
       const data=(event.target as SVGElement).dataset;
       const edge={x:Number(data.x),y:Number(data.y)} as Edge;
       const resource=layer.kind==='image'?get().resources.find(r=>r.id===layer.asset):undefined;
-      action={id:event.pointerId,start,screen,layer,mode,edge,size:resource?.kind==='image'?resource.size:undefined};
+      action={id:event.pointerId,start,screen,layer,scope:view.projectId,mode,edge,size:resource?.kind==='image'?resource.size:undefined};
     }
     event.preventDefault();
     stage.setPointerCapture(event.pointerId);
   });
-  stage.addEventListener('pointermove',event=>{
+  function updateGesture(event:PointerEvent) {
     if (!action||action.id!==event.pointerId) return;
     const x=event.clientX-action.screen.x,y=event.clientY-action.screen.y;
     if (action.mode==='pan') {
@@ -256,7 +300,8 @@ export function canvasEditor(get:()=>View) {
     }
     if (!action.draft && Math.hypot(x,y)<3) return;
     if(action.mode==='canvas') {
-      action.draft=canvasResize(action.size,action.edge,{x:x/scale,y:y/scale},event.shiftKey||aspect.checked);
+      const origin=at(action.screen.x,action.screen.y),pointer=at(event.clientX,event.clientY);
+      action.draft=canvasResize(action.size,action.edge,{x:pointer.x-origin.x,y:pointer.y-origin.y},event.shiftKey||aspect.checked);
       outline();
       return;
     }
@@ -277,28 +322,34 @@ export function canvasEditor(get:()=>View) {
     else if (action.mode==='move') action.draft=move(layer,delta);
     outline();
     get().draft(action.draft);
-  });
+  }
+  stage.addEventListener('pointermove',updateGesture);
   function finish(event:PointerEvent,commit:boolean) {
     if (!action||action.id!==event.pointerId) return;
+    if(commit)updateGesture(event);
     const previous=action;
     action=undefined;
-    get().draft();
+    if(editing)get().draft({...editing,text:text.value});
+    else get().draft();
     if(!commit&&previous.mode==='selection')region=previous.previous;
     if(commit&&previous.mode==='draw'&&previous.draft) {
       if(previous.tool!=='eraser') get().add(previous.draft);
-      else if(previous.source&&previous.draft!==previous.source) get().commit(previous.draft,previous.source);
+      else if(previous.source&&previous.draft!==previous.source) get().commit(previous.draft,previous.source,get().projectId!);
     }
     if(commit&&previous.mode==='canvas'&&previous.draft) get().resizeCanvas(previous.draft);
     if (commit&&'layer' in previous&&previous.draft&&
-      JSON.stringify(previous.draft)!==JSON.stringify(previous.layer)) get().commit(previous.draft,previous.layer);
+      JSON.stringify(previous.draft)!==JSON.stringify(previous.layer)) {
+      void get().commit(previous.draft,previous.layer,previous.scope,previous.mode==='turn'||previous.mode==='resize');
+    }
     if (commit&&previous.mode==='move'&&!previous.draft&&previous.layer.kind==='text') {
       const {clientX:x,clientY:y,timeStamp:time}=event;
       const last=lastTextTap;
-      if(last?.id===previous.layer.id&&time-last.time<450&&Math.hypot(x-last.point.x,y-last.point.y)<6) {
+      if(last?.id===previous.layer.id&&last.scope===previous.scope&&time-last.time<500&&Math.hypot(x-last.point.x,y-last.point.y)<6) {
         lastTextTap=undefined;
         startText(previous.layer);
-      } else lastTextTap={id:previous.layer.id,time,point:{x,y}};
+      } else lastTextTap={id:previous.layer.id,scope:previous.scope,time,point:{x,y}};
     } else lastTextTap=undefined;
+    if(editing&&document.activeElement!==text&&!composing)get().settleText();
     outline();
   }
   stage.addEventListener('pointerup',event=>finish(event,true));
@@ -312,18 +363,49 @@ export function canvasEditor(get:()=>View) {
     get().select(layer.id);
     get().context(layer,{x:event.clientX,y:event.clientY});
   });
-  stage.addEventListener('dblclick',event=>{
-    if (!space&&!panMode&&tool.value==='move') startText(pick(at(event.clientX,event.clientY)));
-  });
   stage.addEventListener('wheel',event=>{
     if (!event.ctrlKey&&!event.metaKey) return;
     event.preventDefault();
     zoom(viewZoom*(event.deltaY<0?1.15:1/1.15),localScreen(event.clientX,event.clientY));
   },{passive:false});
   stage.addEventListener('keydown',event=>{
-    if(event.defaultPrevented||event.isComposing||event.target!==stage||document.querySelector('dialog[open],:popover-open')) return;
+    if(event.defaultPrevented||event.isComposing||document.querySelector('dialog[open],:popover-open')) return;
+    const view=get(),target=event.target as HTMLElement|SVGElement;
+    const handle=target.dataset.editorHandle;
+    if(handle&&view.projectId&&!view.busy()&&!event.repeat&&event.key.startsWith('Arrow')) {
+      const step=event.shiftKey?10:1;
+      const delta={x:event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,
+        y:event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0};
+      event.preventDefault();
+      const edge={x:Number(target.dataset.x),y:Number(target.dataset.y)} as Edge;
+      if(handle==='canvas')view.resizeCanvas(canvasResize(view.project.canvas,edge,delta,aspect.checked));
+      else {
+        const layer=selected();
+        if(!layer||layer.locked||!layer.visible)return;
+        if(handle==='turn') {
+          const angle=delta.x||delta.y;
+          void view.commit({...layer,rotation:((layer.rotation+angle+540)%360)-180},layer,view.projectId,true);
+        } else if(handle==='resize') void view.commit(resize(layer,edge,delta),layer,view.projectId,true);
+        else if(layer.kind==='image') {
+          const resource=view.resources.find(item=>item.kind==='image'&&item.id===layer.asset);
+          if(resource?.kind==='image')void view.commit(crop(layer,resource.size,edge,delta),layer,view.projectId);
+        }
+      }
+      return;
+    }
+    if(target!==stage||!view.projectId)return;
     if (event.code==='Space') {space=true;event.preventDefault();return;}
-    if (event.key==='Escape') {action=undefined;region=undefined;cropId=undefined;canvasMode=false;get().draft();get().select();return;}
+    if(event.key==='Escape') {
+      if(action){
+        const id=action.id;
+        finish({pointerId:id} as PointerEvent,false);
+        if(stage.hasPointerCapture(id))stage.releasePointerCapture(id);
+      }
+      region=undefined;cropId=undefined;canvasMode=false;lastTextTap=undefined;
+      if(!editing)get().draft();
+      get().select();
+      return;
+    }
     if(!event.ctrlKey&&!event.metaKey&&!event.altKey) {
       const shortcuts:Record<string,string>={v:'move',b:'brush',e:'eraser',l:'lasso-select',m:'rectangle-select',i:'eyedropper'};
       const next=shortcuts[event.key.toLowerCase()];
@@ -331,7 +413,7 @@ export function canvasEditor(get:()=>View) {
       if(event.key.toLowerCase()==='c'){cropButton.click();return;}
       if(event.key.toLowerCase()==='h'){panButton.click();return;}
     }
-    if (event.key==='Enter') {startText(selected());return;}
+    if(event.key==='Enter'){event.preventDefault();startText(selected());return;}
     const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}};
     const direction=directions[event.key];
     const layer=selected();
@@ -343,11 +425,18 @@ export function canvasEditor(get:()=>View) {
     } else if (layer?.visible&&!layer.locked) {
       event.preventDefault();
       const step=event.shiftKey?10:1;
-      get().commit(move(layer,{x:step*direction.x,y:step*direction.y}),layer);
+      void view.commit(move(layer,{x:step*direction.x,y:step*direction.y}),layer,view.projectId);
     }
   });
   window.addEventListener('keyup',event=>{if(event.code==='Space')space=false;});
-  window.addEventListener('blur',()=>{space=false;action=undefined;get().draft();outline();});
+  window.addEventListener('blur',()=>{
+    space=false;
+    if(action) {
+      const id=action.id;
+      finish({pointerId:id} as PointerEvent,false);
+      if(stage.hasPointerCapture(id))stage.releasePointerCapture(id);
+    }
+  });
   document.querySelector<HTMLButtonElement>('#zoom-in')!.onclick=()=>zoom(viewZoom*1.25);
   document.querySelector<HTMLButtonElement>('#zoom-out')!.onclick=()=>zoom(viewZoom/1.25);
   const reset=()=>{if(!action){viewZoom=1;offset={x:0,y:0};region=undefined;layout();}};
@@ -387,10 +476,19 @@ export function canvasEditor(get:()=>View) {
     stage.focus();
   };
   new ResizeObserver(layout).observe(stage);
-  return {layout,reset,hasGesture:()=>Boolean(action),
+  return {layout,fit:reset,reset:()=>{
+    finishText();lastTextTap=undefined;cropId=undefined;canvasMode=false;space=false;
+    tool.value='move';panMode=false;panButton.setAttribute('aria-pressed','false');
+    reset();
+  },hasGesture:()=>Boolean(action),startText,
     textDraft:()=>editing&&text.value!==editing.text?{id:editing.id,previous:editing.text,value:text.value}:undefined,
-    discardText:()=>{if(dialog.open) cancelText();},
-    finishText:()=>{if(dialog.open) dialog.close();},
-    updateTextLayer:(layer:Layer|undefined)=>{if(layer?.kind==='text'&&editing?.id===layer.id) editing=layer;},
+    textFocused:()=>document.activeElement===text||composing||Boolean(editing&&typographyControl(document.activeElement)),
+    isComposing:()=>composing,
+    discardText:()=>finishText(),
+    finishText,
+    updateTextLayer:(layer:Layer|undefined)=>{
+      if(layer?.kind==='text'&&editing?.id===layer.id){editing=layer;positionText();syncTextFamily(layer);get().draft({...layer,text:text.value});}
+    },
+    previewTextStyle:(layer:Extract<Layer,{kind:'text'}>)=>{if(editing?.id===layer.id)positionText(layer);},
     textFocus:(id?:string)=>{sideFocus=id;outline();}};
 }

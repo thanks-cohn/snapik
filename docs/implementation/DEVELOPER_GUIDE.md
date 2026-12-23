@@ -59,3 +59,5 @@ Use the assigned branch and disposable data. This repository authorizes local ve
 ### Replace the layer grip
 
 Replace the original `extension/icons/layer-grabber.png` with a transparent PNG, ideally 20×20 or 40×40. Any replacement should be local artwork you can distribute. The view keeps a fixed 20-pixel contained image inside the existing drag surface. Keep the filename, rebuild both variants, and reload the unpacked installation. The review inventory verifies the packaged member. The arrows remain the keyboard and non-drag alternative.
+
+For canvas incident maintenance, follow the [pointer-to-pixel diagnostics](CANVAS_INTERACTION_ROOT_CAUSE.md). The packaged regression uses browser-delivered events, writes synthetic durable state, and checks exported PNG pixels. `SNAPIK_CANVAS_DIST` points the same tests at a separately built baseline. `SNAPIK_CANVAS_EVIDENCE` records event traces and representative screenshots. Use a disposable browser context and compare the same synthetic fixture across builds.

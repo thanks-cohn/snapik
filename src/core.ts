@@ -1,4 +1,5 @@
-import {canonical,maxPixels,rect, type Command, type Project, type Stored} from './contracts.js';
+import {canonical,maxPixels,rect, type Command, type Layer, type Project, type Stored} from './contracts.js';
+import {enclosing,layerBounds} from './editor-geometry.js';
 
 export class Rejected extends Error {
   constructor(readonly code:string, message:string) { super(message); }
@@ -20,19 +21,32 @@ export function validateReferences(project:Project, resources:Record<string,Stor
     }
   }
 }
+function setBounds(project:Project,{size,x,y,background}:Extract<Command,{type:'canvas.bounds'}>['payload']):Project {
+  requireDomain(size.width*size.height<=maxPixels,'RESOURCE_LIMIT','This canvas exceeds the local pixel budget.');
+  const shift=(item:{rect:Layer['rect']})=>{
+    const bounds={...item.rect,x:item.rect.x-x,y:item.rect.y-y};
+    requireDomain(rect.safeParse(bounds).success,'INVALID_BOUNDS','The canvas move would put an object outside the supported coordinate range.');
+    return bounds;
+  };
+  return {...project,canvas:size,background:background===undefined?project.background:background,
+    layers:project.layers.map(layer=>({...layer,rect:shift(layer)})),
+    masks:project.masks.map(mask=>({...mask,rect:shift(mask)}))};
+}
+function accommodate(project:Project,before:Layer,next:Layer):Project {
+  const original={x:0,y:0,...project.canvas};
+  const turned=before.rotation!==next.rotation;
+  const resized=before.rect.width!==next.rect.width||before.rect.height!==next.rect.height;
+  if(!next.visible||(!turned&&!resized)) return project;
+  const previousBounds=enclosing([layerBounds(before)])!;
+  const fitImage=turned&&next.kind==='image'&&project.layers.length===1&&!project.masks.length&&
+    canonical(previousBounds)===canonical(original);
+  const {x,y,width,height}=enclosing(fitImage?[layerBounds(next)]:[original,layerBounds(next)])!;
+  if(x===0&&y===0&&width===original.width&&height===original.height) return project;
+  return setBounds(project,{x,y,size:{width,height}});
+}
 export function edit(project:Project, command:Command):Project {
   switch (command.type) {
-    case 'canvas.bounds': {
-      const {size,x,y}=command.payload;
-      requireDomain(size.width*size.height<=maxPixels,'RESOURCE_LIMIT','This canvas exceeds the local pixel budget.');
-      const shift=(item:{rect:Project['layers'][number]['rect']})=>{
-        const bounds={...item.rect,x:item.rect.x-x,y:item.rect.y-y};
-        requireDomain(rect.safeParse(bounds).success,'INVALID_BOUNDS','The canvas move would put an object outside the supported coordinate range.');
-        return bounds;
-      };
-      return {...project,canvas:size,background:command.payload.background===undefined?project.background:command.payload.background,layers:project.layers.map(layer=>({...layer,rect:shift(layer)})),
-        masks:project.masks.map(mask=>({...mask,rect:shift(mask)}))};
-    }
+    case 'canvas.bounds': return setBounds(project,command.payload);
     case 'canvas.set': return {...project, canvas:command.payload.size,background:command.payload.background};
     case 'layer.put': {
       const next = command.payload;
@@ -42,7 +56,8 @@ export function edit(project:Project, command:Command):Project {
         const {locked: _after, ...after} = next;
         requireDomain(canonical(before) === canonical(after),'LOCKED_LAYER','Unlock the layer first.');
       }
-      return {...project,layers:existing ? project.layers.map(l => l.id === next.id ? next : l) : [...project.layers,next]};
+      const updated={...project,layers:existing ? project.layers.map(l => l.id === next.id ? next : l) : [...project.layers,next]};
+      return existing&&command.accommodateCanvas?accommodate(updated,existing,next):updated;
     }
     case 'layer.remove': {
       const existing = project.layers.find(l => l.id === command.payload.id);

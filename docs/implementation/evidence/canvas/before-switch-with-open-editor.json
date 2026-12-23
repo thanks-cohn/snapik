@@ -1,0 +1,109 @@
+{
+  "events": [
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "dblclick",
+      "target": "drop",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "8"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "pointerup",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "8"
+    },
+    {
+      "type": "click",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "8"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "640 × 320 px",
+  "revision": 8,
+  "selected": null,
+  "activeTab": "Other artwork",
+  "textEditor": true,
+  "textValue": "Text",
+  "focus": "drop",
+  "devicePixelRatio": 1
+}

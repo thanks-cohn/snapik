@@ -14,34 +14,43 @@ import {mountWorkspaceTools,workspacePolicy} from './workspace-profile.js';
 const slots = workspaceSlots;
 const rootApp = new Application(new IndexedStore(),browserMedia,workspaceDestinations(slots),workspacePolicy,browserQuality);
 let app=rootApp,projectId='workspace';
+let viewOpen=false;
+const emptyProject:Snapshot['project']={schemaVersion:1,canvas:{width:640,height:400},background:null,layers:[],masks:[]};
+const visibleProject=()=>viewOpen?state.project:emptyProject;
 let serial:Promise<boolean>|undefined;
 let writes=0;
 const transactionIds=new Set(rootApp.discover().operations.filter(op=>op.mode==='transaction').map(op=>op.id));
 const closedTabs=new Set<string>();
 let closingId:string|undefined;
-let fontRunning=0;
-let fontRequest:{project:string;layer:string;value:string;field:HTMLSelectElement}|undefined;
-type PropertyDraft={form:HTMLFormElement;apply:()=>Promise<void>;takeFont:(layer:Layer)=>void};
+let closeInFlight=false;
+type TextLayer=Extract<Layer,{kind:'text'}>;
+type Typography=Pick<TextLayer,'color'|'fontSize'|'align'|'weight'|'italic'|'spacing'|'lineHeight'|'outline'|'shadow'>;
+type TypographyRequest={project:string;layer:string;changes:Partial<Typography>;font?:{value:string;field:HTMLSelectElement}};
+const typographyQueue=new Map<string,TypographyRequest>();
+let typographyRunning=0;
+type PropertyDraft={form:HTMLFormElement;apply:()=>Promise<void>;accept:(layer:Layer)=>void};
+let currentProperties:{key:string;draft:PropertyDraft}|undefined;
 const draftForms=new Map<string,PropertyDraft>();
 const formKey=(id=selection?.id)=>projectId+'/'+(id??'');
-const dirtyHere=()=>[...draftForms.keys()].some(key=>key.startsWith(projectId+'/'))||Boolean(editor?.textDraft());
+const dirtyHere=()=>viewOpen&&([...draftForms.keys()].some(key=>key.startsWith(projectId+'/'))||Boolean(editor?.textDraft()));
 const unload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
 let watchingUnload=false;
 function reflectDirty(){
-  const dirty=dirtyHere()||writes>0||Boolean(fontRequest)||fontRunning>0||Boolean(editor?.hasGesture());
+  const dirty=dirtyHere()||writes>0||typographyQueue.size>0||typographyRunning>0||Boolean(editor?.hasGesture());
   if(dirty!==watchingUnload) {
     watchingUnload=dirty;
     if(dirty) addEventListener('beforeunload',unload);
     else removeEventListener('beforeunload',unload);
   }
-  $('save-state').textContent=busy?'Working…':dirty?'Unsaved changes':'Saved locally';
+  $('save-state').textContent=busy?'Working…':!viewOpen?'No composition open':dirty?'Unsaved changes':'Saved locally';
   $('save').toggleAttribute('data-dirty',dirty);
 }
 async function bindProject(id:string) {
   const bound=rootApp.forProject(id);
   const snapshot=await bound.inspect();
-  app=bound;projectId=id;state=snapshot;selection=undefined;
-  $('workspace').hidden=false;$('closed-view').hidden=true;
+  app=bound;projectId=id;state=snapshot;selection=undefined;viewOpen=true;
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=undefined;}
+  $('preview').removeAttribute('src');$('pasteboard').hidden=true;
   closedTabs.delete(id);
   const url=new URL(location.href);url.searchParams.set('project',id);
   history.replaceState(null,'',url);
@@ -52,7 +61,7 @@ async function refreshProjects() {
   projectList={...catalog,selected:catalog.projects.find(project=>project.id===projectId)??catalog.selected};
 }
 type Snapshot = Awaited<ReturnType<typeof app.inspect>>;
-type Intent = Command extends infer C ? C extends Command ? Pick<C,'type'|'payload'> : never : never;
+type Intent = Command extends infer C ? C extends Command ? Omit<C,'apiVersion'|'commandId'|'expectedRevision'> : never : never;
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const status = (message:string) => {$('status').textContent=message;};
 let state:Snapshot;
@@ -81,12 +90,12 @@ function schedulePaint() {
   painting=true;
   requestAnimationFrame(async()=>{
     redraw=false;
-    const next=draftLayer,view=viewport,snapshot=state;
+    const next=draftLayer,view=viewport,snapshot=state,scope=projectId,bound=app;
     const visible=$<HTMLCanvasElement>(view?'pasteboard':'draft-preview');
     try {
-      if ((!next&&!view)||!snapshot) return;
+      if(!viewOpen||(!next&&!view)||!snapshot)return;
       if (sourceCache?.revision!==snapshot.revision) {
-        sourceCache={revision:snapshot.revision,resources:app.backup().then(archive=>
+        sourceCache={revision:snapshot.revision,resources:bound.backup().then(archive=>
           Object.fromEntries(archive.resources.map(resource=>[resource.meta.id,resource])))};
       }
       const size=view??snapshot.project.canvas;
@@ -99,14 +108,14 @@ function schedulePaint() {
         layers.map(item=>item.id===next.id?next:item):[...layers,next]}:snapshot.project;
       await paint(temp,project,await sourceCache.resources,'contain',null,undefined,'smooth',
         view?{x:view.x*ratio,y:view.y*ratio,scale:view.scale*ratio}:undefined);
-      if(viewport===view&&state===snapshot&&draftLayer===next) {
+      if(viewOpen&&projectId===scope&&viewport===view&&state===snapshot&&draftLayer===next) {
         visible.width=temp.width;
         visible.height=temp.height;
         visible.getContext('2d')?.drawImage(temp,0,0);
         visible.hidden=false;
       }
     } catch {
-      visible.hidden=true;
+      if(projectId===scope&&state===snapshot)visible.hidden=true;
       sourceCache=undefined;
     } finally {
       painting=false;
@@ -116,6 +125,7 @@ function schedulePaint() {
 }
 
 function resizeCanvas(bounds:Layer['rect'],background?:string|null) {
+  if(!viewOpen)return;
   if(bounds.x===0&&bounds.y===0&&bounds.width===state.project.canvas.width&&bounds.height===state.project.canvas.height&&
     (background===undefined||background===state.project.background)) return;
   void run(async()=>{
@@ -146,28 +156,34 @@ function showNotice() {
   void run(async()=>{state=await app.inspect();},intakeNotices[notice]);
 }
 
+class CommandError extends Error {
+  constructor(readonly code:string,message:string){super(message);}
+}
 async function send(intent:Intent) {
   const writesState=transactionIds.has(intent.type);
   if(writesState) {writes++;reflectDirty();}
   try {
     const result=await app.dispatch({...intent,apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision});
-    if (!result.ok) throw new Error(result.error.message);
+    if (!result.ok) throw new CommandError(result.error.code,result.error.message);
     state=await app.inspect();
     return result.value;
   } finally {
     if(writesState){writes--;reflectDirty();}
   }
 }
-function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.') {
+function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.',flushText=true) {
   if (busy || !state) {status('Please wait for the current action to finish.');return Promise.resolve(false);}
   busy = true;
   status('Working…');
   const execute=async()=>{
     try {
+      if(flushText&&!editor?.textFocused()&&editor?.textDraft())await persistCanvasText();
       await task();
       await refreshProjects();
       drawControls();
-      await preview();
+      void preview().catch(error=>{
+        if(!busy&&error instanceof CommandError&&error.code!=='REVISION_CONFLICT')status(error.message);
+      });
       status(typeof message==='function'?message():message);
       return true;
     } catch (error) {
@@ -175,7 +191,7 @@ function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.
       return false;
     } finally {
       busy=false;serial=undefined;reflectDirty();
-      if(fontRequest) void drainFonts();
+      if(typographyQueue.size)void drainTypography();
       else showNotice();
     }
   };
@@ -183,32 +199,59 @@ function run(task:()=>Promise<void>, message:string|(()=>string)='Saved locally.
   reflectDirty();
   return serial;
 }
-async function drainFonts() {
-  if (busy||!fontRequest) return;
-  const request=fontRequest; fontRequest=undefined;
-  if(request.project!==projectId){status('The composition changed. Choose the font again.');return;}
-  fontRunning++;
+function queueTypography(layer:string,changes:Partial<Typography>,font?:TypographyRequest['font']) {
+  const key=formKey(layer);
+  const pending=typographyQueue.get(key);
+  typographyQueue.set(key,{project:projectId,layer,changes:{...pending?.changes,...changes},font:font??pending?.font});
+  reflectDirty();
+  void drainTypography();
+}
+async function drainTypography() {
+  if(busy||!typographyQueue.size)return;
+  const [key,request]=typographyQueue.entries().next().value!;
+  typographyQueue.delete(key);
+  if(!viewOpen||request.project!==projectId) {
+    status('The composition changed. Choose the typography settings again.');
+    void drainTypography();
+    return;
+  }
+  typographyRunning++;
   let superseded=false;
   const ok=await run(async()=>{
     const layer=state.project.layers.find(layer=>layer.id===request.layer);
-    if(layer?.kind!=='text'||layer.locked) throw new Error('Select an unlocked text layer.');
-    const preset=request.value.startsWith('preset:')?request.value.slice(7):undefined;
-    const font=preset?undefined:request.value||undefined;
-    if(layer.font===font&&layer.preset===preset) return;
-    const revision=state.revision;
-    if(preset) await loadPreset(preset,layer.weight??400,Boolean(layer.italic));
-    if(fontRequest?.project===request.project&&fontRequest.layer===request.layer){superseded=true;return;}
-    if(state.revision!==revision||projectId!==request.project) throw new Error('The composition changed. Choose the font again.');
-    await send({type:'layer.put',payload:{...layer,font,preset}});
-    const updated=state.project.layers.find(item=>item.id===layer.id);
-    if(updated) draftForms.get(formKey(layer.id))?.takeFont(updated);
-    editor?.updateTextLayer(updated);
-  },()=>superseded?'Applying the latest font choice…':'Font applied and saved locally.');
-  fontRunning--;
+    if(layer?.kind!=='text'||layer.locked)throw new Error('Select an unlocked text layer.');
+    const value=request.font?.value;
+    const preset=value===undefined?layer.preset:value.startsWith('preset:')?value.slice(7):undefined;
+    const font=value===undefined?layer.font:preset?undefined:value||undefined;
+    const updated:TextLayer={...layer,...request.changes,preset,font};
+    if(canonical(updated)===canonical(layer))return;
+    if(preset)await loadPreset(preset,updated.weight??400,Boolean(updated.italic));
+    const newer=typographyQueue.get(key);
+    if(newer) {
+      typographyQueue.set(key,{...newer,changes:{...request.changes,...newer.changes},font:newer.font??request.font});
+      superseded=true;return;
+    }
+    await send({type:'layer.put',payload:updated});
+    const saved=state.project.layers.find(item=>item.id===layer.id);
+    if(saved){
+      draftForms.get(key)?.accept(saved);
+      if(currentProperties?.key===key)currentProperties.draft.accept(saved);
+      editor?.updateTextLayer(saved);
+      if(!editor?.textDraft()&&draftLayer?.id===saved.id)drawDraft();
+    }
+  },()=>superseded?'Applying the latest typography settings…':
+    request.font?'Font applied and saved locally.':'Text style saved locally.',false);
+  typographyRunning--;
+  if(!typographyQueue.size&&editor?.textDraft()&&!editor.textFocused())settleCanvasText();
   reflectDirty();
-  if(!ok&&request.field.isConnected&&!fontRequest) {
+  if(!ok&&!typographyQueue.has(key)) {
+    const stored=state.project.layers.find(layer=>layer.id===request.layer);
+    if(stored?.kind==='text')editor?.updateTextLayer(stored);
+    if(!editor?.textDraft())drawDraft();
+  }
+  if(!ok&&request.font?.field.isConnected&&!typographyQueue.has(key)) {
     const saved=state.project.layers.find(layer=>layer.id===request.layer);
-    if(saved?.kind==='text')request.field.value=saved.font??(saved.preset?'preset:'+saved.preset:'');
+    if(saved?.kind==='text')request.font.field.value=saved.font??(saved.preset?'preset:'+saved.preset:'');
   }
 }
 function button(label:string,action:()=>void) {
@@ -228,18 +271,22 @@ function download(blob:Blob,name:string) {
 }
 function blob(output:Output) { return new Blob([new Uint8Array(output.bytes)],{type:output.mime}); }
 async function preview() {
-  const {width,height} = state.project.canvas;
+  if(!viewOpen)return;
+  const snapshot=state,bound=app,scope=projectId;
+  const {width,height} = snapshot.project.canvas;
   const scale = Math.min(1,1250/Math.max(width,height));
-  const result = await app.dispatch({apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:state.revision,
+  const result = await bound.dispatch({apiVersion:1,commandId:crypto.randomUUID(),expectedRevision:snapshot.revision,
     type:'export.render',payload:{size:{width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))},
       mime:'image/png',quality:1,fit:'contain',matte:null}});
-  if (!result.ok || !result.value.output) throw new Error(result.ok ? 'No preview was produced.' : result.error.message);
+  if(!viewOpen||projectId!==scope||state!==snapshot)return;
+  if(!result.ok)throw new CommandError(result.error.code,result.error.message);
+  if(!result.value.output)throw new Error('No preview was produced.');
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(blob(result.value.output));
   $<HTMLImageElement>('preview').src=previewUrl;
 }
 function showSelection(kind:'layer'|'mask',id:string) {
-  if(editor?.textDraft()&&selection?.id!==id){status('Apply or cancel the open text edit before selecting another object.');return;}
+  if(!viewOpen)return;
   selection={kind,id};
   drawControls();
 }
@@ -247,7 +294,13 @@ const shape = () => ({id:crypto.randomUUID(),rotation:0,flipX:false,flipY:false,
 async function addImage(asset:Resource) {
   if (asset.kind !== 'image') return;
   const id=crypto.randomUUID();
-  await send({type:'layer.placeImage',payload:{resourceId:asset.id,id}});
+  if(viewOpen)await send({type:'layer.placeImage',payload:{resourceId:asset.id,id}});
+  else {
+    state=await app.inspect();
+    const composition=crypto.randomUUID();
+    await send({type:'project.create',payload:{id:composition,title:'Local image',image:{resourceId:asset.id,id}}});
+    await bindProject(composition);
+  }
   selection={kind:'layer',id};
 }
 async function importFile(file:Blob,name:string) {
@@ -259,8 +312,37 @@ async function importFile(file:Blob,name:string) {
     await send({type:'font.importBatch',payload:{files}});
     return;
   }
-  const {layerId} = await ingest(encode(bytes),name,async()=>state,send);
-  if (layerId) selection={kind:'layer',id:layerId};
+  if(!viewOpen)state=await app.inspect();
+  const placed=await ingest(encode(bytes),name,async()=>state,send,viewOpen?'explicit':'new-composition');
+  if(placed.projectId)await bindProject(placed.projectId);
+  if(placed.layerId)selection={kind:'layer',id:placed.layerId};
+}
+async function putArtwork(layer:Layer,accommodate=false) {
+  const before=state.project.canvas;
+  await send({type:'layer.put',payload:layer,...(accommodate?{accommodateCanvas:true as const}:{})});
+  const after=state.project.canvas;
+  if(before.width!==after.width||before.height!==after.height)editor?.fit();
+}
+function commitCanvasLayer(layer:Layer,previous:Layer,scope:string,accommodate=false) {
+  const isMask=state.project.masks.some(mask=>mask.id===previous.id);
+  return run(async()=>{
+    if(!viewOpen||projectId!==scope)throw new Error('The composition changed. Repeat the canvas action.');
+    const snapshot=state;
+    const latest=await app.inspect();
+    const mask=latest.project.masks.find(item=>item.id===previous.id);
+    const current=mask?maskLayer(mask):latest.project.layers.find(item=>item.id===previous.id);
+    const expected=previous.kind==='text'&&layer.kind==='text'&&current?.kind==='text'&&
+      canonical(snapshot.project)===canonical(latest.project)?{...previous,text:current.text}:previous;
+    state=latest;
+    if(!current||canonical(current)!==canonical(expected)||canonical(snapshot.project)!==canonical(latest.project)) {
+      drawControls();
+      void preview().catch(()=>{});
+      throw new Error('This composition changed in another view. Repeat the canvas action.');
+    }
+    if(mask)await send({type:'redaction.put',payload:{...mask,rect:layer.rect}});
+    else await putArtwork(layer.kind==='text'&&current.kind==='text'?{...layer,text:current.text}:layer,accommodate);
+  },()=>isMask?'Redaction coverage saved. Review it before sharing.':
+    accommodate&&state.project.masks.length?'Saved locally. Review redaction coverage before sharing.':'Saved locally.');
 }
 function labelInput(form:HTMLElement,name:string,value:string|number|boolean,options:{min?:number;max?:number;step?:number}={}) {
   const label=document.createElement('label');
@@ -290,13 +372,16 @@ function selectInput(form:HTMLElement,name:string,choices:[string,string][],valu
   label.textContent=name;
   const select=document.createElement('select');
   select.name=name;
+  select.setAttribute('aria-label',name);
   for (const [key,text] of choices) select.add(new Option(text,key));
   select.value=value;
   label.append(select);
   form.append(label);
+  return select;
 }
 function editableProject() {
-  return {...state.project,layers:[...state.project.layers,...state.project.masks.map(maskLayer)]};
+  const project=visibleProject();
+  return {...project,layers:[...project.layers,...project.masks.map(maskLayer)]};
 }
 function maskLayer(mask:Snapshot['project']['masks'][number]):Layer {
   return {...mask,kind:'drawing',tool:'rectangle',filled:true,color:mask.color,thickness:1,
@@ -355,7 +440,9 @@ function properties() {
     if(!propertiesPanel.contains(existing.form))propertiesPanel.replaceChildren(existing.form);
     return;
   }
-  if (!item) {propertiesPanel.textContent='Select a layer or redaction.';return;}
+  if(!item){currentProperties=undefined;propertiesPanel.textContent='Select a layer or redaction.';return;}
+  if(currentProperties?.key===key&&propertiesPanel.contains(document.activeElement)&&
+    (document.activeElement as HTMLElement).dataset.typography!==undefined)return;
   const form=document.createElement('form');
   let base=item;
   const grid=document.createElement('div');
@@ -376,23 +463,53 @@ function properties() {
       textarea.maxLength=4000;
       textarea.value=layer.text;
       textarea.onfocus=()=>editor?.textFocus(layer.id);
-      textarea.oninput=()=>drawDraft({...layer,text:textarea.value});
+      textarea.oninput=()=>{
+        const latest=state.project.layers.find(item=>item.id===layer.id);
+        if(latest?.kind==='text')drawDraft({...latest,text:textarea.value});
+      };
       textarea.onblur=()=>{editor?.textFocus();drawDraft();};
       label.append(textarea);
       form.append(label);
-      labelInput(form,'Color',layer.color);
-      labelInput(form,'Font size',layer.fontSize,{min:1,max:512});
-      selectInput(form,'Alignment',[['left','Left'],['center','Center'],['right','Right']],layer.align);
+      const style=<K extends keyof Typography>(field:HTMLInputElement|HTMLSelectElement,key:K,read:()=>Typography[K])=>{
+        field.dataset.typography='';
+        field.disabled=layer.locked;
+        field.addEventListener('input',()=>{
+          if(!field.checkValidity()||editor?.hasGesture())return;
+          const current=state.project.layers.find(item=>item.id===layer.id);
+          if(current?.kind!=='text')return;
+          const edited:TextLayer={...current,[key]:read()};
+          editor?.previewTextStyle(edited);
+          const text=editor?.textDraft();
+          drawDraft({...edited,text:text?.id===edited.id?text.value:edited.text});
+        });
+        field.addEventListener('change',()=>{
+          if(field.checkValidity())queueTypography(layer.id,{[key]:read()});
+        });
+        return field;
+      };
+      const color=labelInput(form,'Color',layer.color);
+      style(color,'color',()=>color.value);
+      const size=labelInput(form,'Font size',layer.fontSize,{min:1,max:512});
+      style(size,'fontSize',()=>size.valueAsNumber);
+      const align=selectInput(form,'Alignment',[['left','Left'],['center','Center'],['right','Right']],layer.align);
+      style(align,'align',()=>align.value as TextLayer['align']);
       const fonts=state.resources.filter((r):r is Extract<Resource,{kind:'font'}>=>
         r.kind==='font'&&(state.fonts.includes(r.id)||state.project.layers.some(item=>item.kind==='text'&&item.font===r.id)));
-      labelInput(form,'Weight',layer.weight??400,{min:100,max:900,step:100});
-      labelInput(form,'Italic',Boolean(layer.italic));
-      labelInput(form,'Letter spacing',layer.spacing??0,{min:-10,max:100});
-      labelInput(form,'Line height',layer.lineHeight??1.2,{min:.6,max:4,step:.1});
-      labelInput(form,'Outline',Boolean(layer.outline));
-      labelInput(form,'Outline color',layer.outline??'#ffffff').type='color';
-      labelInput(form,'Shadow',Boolean(layer.shadow));
-      labelInput(form,'Shadow color',layer.shadow??'#000000').type='color';
+      const weight=labelInput(form,'Weight',layer.weight??400,{min:100,max:900,step:100});
+      style(weight,'weight',()=>weight.valueAsNumber);
+      const italic=labelInput(form,'Italic',Boolean(layer.italic));
+      style(italic,'italic',()=>italic.checked||undefined);
+      const spacing=labelInput(form,'Letter spacing',layer.spacing??0,{min:-10,max:100});
+      style(spacing,'spacing',()=>spacing.valueAsNumber||undefined);
+      const lineHeight=labelInput(form,'Line height',layer.lineHeight??1.2,{min:.6,max:4,step:.1});
+      style(lineHeight,'lineHeight',()=>lineHeight.valueAsNumber);
+      for(const [name,key,fallback] of [['Outline','outline','#ffffff'],['Shadow','shadow','#000000']] as const) {
+        const enabled=labelInput(form,name,Boolean(layer[key]));
+        const shade=labelInput(form,name+' color',layer[key]??fallback);
+        shade.type='color';
+        const read=()=>enabled.checked?shade.value:undefined;
+        style(enabled,key,read);style(shade,key,read);
+      }
       const fontLabel=document.createElement('label');
       fontLabel.textContent='Font family';
       const search=document.createElement('input');search.type='search';search.placeholder='Find an offline font';
@@ -430,13 +547,15 @@ function properties() {
       search.oninput=refresh;category.onchange=refresh;
       font.onchange=()=>{
         chosen=font.value;
-        fontRequest={project:projectId,layer:layer.id,value:chosen,field:font};
-        void showPreview();void drainFonts();
+        queueTypography(layer.id,{},{value:chosen,field:font});
+        void showPreview();
       };
+      font.dataset.typography='';
       font.disabled=layer.locked;
       refresh();
       fontLabel.append(font);
       const fontBrowser=document.createElement('details');
+      fontBrowser.dataset.fontBrowser='';
       const browserLabel=document.createElement('summary');browserLabel.textContent='Browse offline fonts';
       fontBrowser.append(browserLabel,settings,search,category,sample);
       form.prepend(label,fontLabel,fontBrowser);
@@ -493,30 +612,38 @@ function properties() {
         if(layer.adjustments||adjustments.brightness!==1||adjustments.contrast!==1||adjustments.saturation!==1||
           adjustments.blur!==0||adjustments.preset!=='original') next.adjustments=adjustments;
         if(next.kind==='drawing') Object.assign(next,{color,thickness:n('Stroke width'),filled:values.has('Filled')});
-        if (next.kind==='text') Object.assign(next,{text:String(values.get('Text')),color,fontSize:n('Font size'),
-          align:values.get('Alignment'),
-          preset:String(values.get('Font')).startsWith('preset:')?String(values.get('Font')).slice(7):undefined,
-          font:values.get('Font')&&!String(values.get('Font')).startsWith('preset:')?values.get('Font'):undefined,
-          weight:n('Weight')===400&&!next.weight?undefined:n('Weight'),italic:values.has('Italic')||undefined,
-          spacing:n('Letter spacing')||undefined,lineHeight:n('Line height')===1.2&&!next.lineHeight?undefined:n('Line height'),
-          outline:values.has('Outline')?String(values.get('Outline color')):undefined,
-          shadow:values.has('Shadow')?String(values.get('Shadow color')):undefined});
+        if(next.kind==='text')next.text=String(values.get('Text'));
         if (next.kind==='image' && values.has('Source crop X')) {
           const crop={x:n('Source crop X'),y:n('Source crop Y'),width:n('Source crop width'),height:n('Source crop height')};
           const asset=state.resources.find(resource=>resource.id===next.asset);
           if (asset?.kind==='image' && (crop.x || crop.y || crop.width!==asset.size.width ||
             crop.height!==asset.size.height || next.crop)) next.crop=crop;
         }
-        if(canonical(next)!==canonical(base)) await send({type:'layer.put',payload:next});
+        if(canonical(next)!==canonical(base))await putArtwork(next,layer.rotation!==next.rotation||
+          layer.rect.width!==next.rect.width||layer.rect.height!==next.rect.height);
       }
     draftForms.delete(key);
   };
-  const baseline=()=>JSON.stringify([...new FormData(form)].filter(([name])=>name!=='Font'));
-  const starting=baseline();
+  const baseline=()=>JSON.stringify([...new FormData(form)].filter(([name])=>
+    (form.elements.namedItem(name) as HTMLElement|null)?.dataset.typography===undefined));
+  let starting=baseline();
+  let savedText=layer?.kind==='text'?layer.text:undefined;
+  const draft={form,apply,accept:(updated:Layer)=>{
+    if(updated.kind==='text'&&updated.text!==savedText) {
+      const field=form.elements.namedItem('Text') as HTMLTextAreaElement;
+      if(field.value===savedText){
+        field.value=updated.text;
+        if(!draftForms.has(key))starting=baseline();
+      }
+      savedText=updated.text;
+    }
+    base=updated;
+  }};
+  currentProperties={key,draft};
   form.addEventListener('input',event=>{
-    if((event.target as HTMLInputElement).name==='Font') return;
+    if((event.target as HTMLElement).dataset.typography!==undefined)return;
     if(baseline()===starting) draftForms.delete(key);
-    else draftForms.set(key,{form,apply,takeFont:updated=>{base=updated;}});
+    else draftForms.set(key,draft);
     reflectDirty();
   });
   form.onsubmit=event=>{
@@ -527,9 +654,8 @@ function properties() {
   actions.className='actions';
   if (layer) {
     for(const [name,degrees] of [['Rotate 180°',180]] as const) {
-      const control=button(name,()=>void run(async()=>{
-        await send({type:'layer.put',payload:{...layer,rotation:((layer.rotation+degrees+540)%360)-180}});
-      }));
+      const control=button(name,()=>void commitCanvasLayer(
+        {...layer,rotation:((layer.rotation+degrees+540)%360)-180},layer,projectId,true));
       control.disabled=layer.locked;
       actions.append(control);
     }
@@ -555,20 +681,26 @@ function properties() {
 function drawControls() {
   const focus=(document.activeElement as HTMLElement|null)?.dataset.layerFocus;
   const fontFocused=(document.activeElement as HTMLElement|null)?.getAttribute('name')==='Font';
-  const {project}=state;
+  const project=visibleProject();
+  $('workspace').toggleAttribute('data-no-composition',!viewOpen);
+  for(const id of ['save','export','copy-image','backup','rename-project','quality-tools','editor-tool','canvas-mode',
+    'pan-mode','show-outside','canvas-fit-layers','canvas-fit-image','zoom-in','zoom-out','zoom-reset','zoom-actual','fit-all']) {
+    $<HTMLButtonElement>(id).disabled=!viewOpen;
+  }
+  $('canvas-form').hidden=!viewOpen;
   const picker=$<HTMLSelectElement>('project-picker');
   if(projectList) {
     picker.replaceChildren(new Option('Choose a composition',''),...projectList.projects.map(item=>new Option(item.title,item.id)));
     picker.options[0].disabled=true;picker.value='';
-    document.title='SNAPIK · '+projectList.selected.title;
+    document.title=viewOpen?'SNAPIK · '+projectList.selected.title:'SNAPIK';
     const tablist=$('project-tabs');
     const focused=(document.activeElement as HTMLElement|null)?.dataset.projectTab;
-    const rows=projectList.projects.filter(project=>!closedTabs.has(project.id)).map(project=>{
+    const rows=projectList.projects.filter(project=>!closedTabs.has(project.id)).map((project,index)=>{
       const row=document.createElement('div');row.className='project-tab';
       const tab=button(project.title,()=>void changeProject(project.id));
       tab.dataset.projectTab=project.id;
       tab.setAttribute('role','tab');tab.setAttribute('aria-controls','workspace');
-      tab.setAttribute('aria-selected',String(project.id===projectId));tab.tabIndex=project.id===projectId?0:-1;
+      tab.setAttribute('aria-selected',String(viewOpen&&project.id===projectId));tab.tabIndex=(viewOpen?project.id===projectId:index===0)?0:-1;
       const close=button('×',()=>void closeProject(project.id));
       close.setAttribute('aria-label','Close '+project.title);
       row.append(tab,close);
@@ -579,10 +711,10 @@ function drawControls() {
       .find(button=>button.dataset.projectTab===focused)?.focus({preventScroll:true});
   }
   $('empty-workspace').hidden=Boolean(project.layers.length||project.masks.length);
-  $('descr').textContent=project.canvas.width+' × '+project.canvas.height+' px';
+  $('descr').textContent=viewOpen?project.canvas.width+' × '+project.canvas.height+' px':'No composition open';
   $('descr').dataset.revision=String(state.revision);
-  $<HTMLButtonElement>('undo').disabled=!state.undo;
-  $<HTMLButtonElement>('redo').disabled=!state.redo;
+  $<HTMLButtonElement>('undo').disabled=!viewOpen||!state.undo;
+  $<HTMLButtonElement>('redo').disabled=!viewOpen||!state.redo;
   const form=$<HTMLFormElement>('canvas-form');
   if(!draftForms.has(formKey('@canvas'))) {
   (form.elements.namedItem('width') as HTMLInputElement).value=String(project.canvas.width);
@@ -695,22 +827,44 @@ $('cancel-project').onclick=()=>projectDialog.close();
 async function changeProject(id:string) {
   if(!id||id===projectId&&!closedTabs.has(id)) return;
   if(draftForms.has(formKey('@canvas'))) {status('Save or discard the canvas dimensions before switching.');return;}
-  if(editor?.textDraft()) {status('Apply or cancel the open text edit before switching compositions.');return;}
-  await run(async()=>{await bindProject(id);});
+  if(editor?.hasGesture()) {status('Finish the canvas gesture before switching compositions.');return;}
+  await run(async()=>{
+    if(editor?.textDraft())await persistCanvasText();
+    await bindProject(id);
+  });
 }
 function discardDrafts(id:string) {
   for(const key of draftForms.keys()) if(key.startsWith(id+'/')) draftForms.delete(key);
   if(id===projectId) editor?.discardText();
 }
-async function flush() {
+async function persistCanvasText() {
   const text=editor?.textDraft();
-  if(text) {
-    const layer=state.project.layers.find(layer=>layer.id===text.id);
-    if(layer?.kind!=='text'||layer.text!==text.previous) throw new Error('The text changed. Keep or cancel this draft.');
-    await send({type:'layer.put',payload:{...layer,text:text.value}});
-    editor?.finishText();
-    draftForms.delete(formKey(text.id));
+  if(!text)return;
+  if(editor?.isComposing())throw new Error('Finish composing text before saving.');
+  const before=state.project.layers.find(layer=>layer.id===text.id);
+  const latest=await app.inspect();
+  const layer=latest.project.layers.find(layer=>layer.id===text.id);
+  if(before?.kind!=='text'||layer?.kind!=='text'||layer.locked||layer.text!==text.previous) {
+    throw new Error('The text changed in another view. Copy your draft before reopening the layer.');
   }
+  state=latest;
+  await send({type:'layer.put',payload:{...layer,text:text.value}});
+  const updated=state.project.layers.find(item=>item.id===text.id);
+  if(updated)draftForms.get(formKey(text.id))?.accept(updated);
+  editor?.finishText();
+}
+let textSaveTimer:ReturnType<typeof setTimeout>|undefined;
+function settleCanvasText() {
+  clearTimeout(textSaveTimer);
+  const scope=projectId;
+  textSaveTimer=setTimeout(()=>{
+    if(viewOpen&&projectId===scope&&!busy&&!editor?.textFocused()&&!editor?.hasGesture()&&editor?.textDraft()) {
+      void run(persistCanvasText,'Saved locally.',false);
+    }
+  },160);
+}
+async function flush() {
+  await persistCanvasText();
   for(const [key,draft] of draftForms) if(key.startsWith(projectId+'/')) await draft.apply();
 }
 async function saveProject() {
@@ -718,7 +872,7 @@ async function saveProject() {
   while(serial) await serial;
   if(projectId!==intent||busy) {status('Wait for this composition to finish updating.');return false;}
   if(!dirtyHere()){status('Already saved locally.');return true;}
-  return run(flush);
+  return run(flush,'Saved locally.',false);
 }
 async function hideProject(id:string) {
   if(id===projectId) {
@@ -727,38 +881,54 @@ async function hideProject(id:string) {
       if(!await run(async()=>{await bindProject(next.id);closedTabs.add(id);})) return;
     } else {
       closedTabs.add(id);
-      $('workspace').hidden=true;$('closed-view').hidden=false;
+      viewOpen=false;selection=undefined;
+      if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=undefined;}
+      $('preview').removeAttribute('src');$('pasteboard').hidden=true;
+      editor?.reset();
       drawControls();
-      $('new-project').focus();
+      $('drop').focus({preventScroll:true});
     }
   } else {closedTabs.add(id);drawControls();}
 }
 async function closeProject(id:string) {
   if(busy||editor?.hasGesture()) {status('Finish the current action before closing.');return;}
+  clearTimeout(textSaveTimer);
   const dirty=[...draftForms.keys()].some(key=>key.startsWith(id+'/'))||id===projectId&&editor?.textDraft();
   if(dirty) {
     closingId=id;
-    $<HTMLDialogElement>('close-project-dialog').showModal();
+    $('close-status').textContent='';
+    closeDialog.showModal();
   } else await hideProject(id);
 }
+const closeDialog=$<HTMLDialogElement>('close-project-dialog');
+closeDialog.addEventListener('cancel',event=>{if(closeInFlight)event.preventDefault();});
 $('close-save').onclick=async()=>{
-  if(!closingId) return;
+  if(!closingId||closeInFlight)return;
   const id=closingId;
-  if(projectId!==id) {
-    if(editor?.textDraft()){ $('close-status').textContent='Apply or cancel the open text edit before saving a different composition.';return; }
-    if(!await run(async()=>{await bindProject(id);})) {$('close-status').textContent=$('status').textContent;return;}
+  closeInFlight=true;
+  const buttons=Array.from(closeDialog.querySelectorAll('button'));
+  buttons.forEach(button=>{button.disabled=true;});
+  try {
+    if(projectId!==id) {
+      if(editor?.textDraft()){ $('close-status').textContent='Save or cancel the open text edit first.';return; }
+      if(!await run(async()=>{await bindProject(id);})) {$('close-status').textContent=$('status').textContent;return;}
+    }
+    if(await saveProject()){closingId=undefined;closeDialog.close();await hideProject(id);}
+    else $('close-status').textContent=$('status').textContent;
+  } finally {
+    closeInFlight=false;
+    buttons.forEach(button=>{button.disabled=false;});
   }
-  if(await saveProject()) {$<HTMLDialogElement>('close-project-dialog').close();await hideProject(id);}
-  else $('close-status').textContent=$('status').textContent;
 };
 $('close-discard').onclick=()=>{
-  if(!closingId) return;
+  if(!closingId||closeInFlight)return;
   const id=closingId;
+  closingId=undefined;
   discardDrafts(id);
-  $<HTMLDialogElement>('close-project-dialog').close();
+  closeDialog.close();
   void hideProject(id);
 };
-$('close-cancel').onclick=()=>$<HTMLDialogElement>('close-project-dialog').close();
+$('close-cancel').onclick=()=>{closingId=undefined;closeDialog.close();};
 $('save').onclick=()=>void saveProject();
 $<HTMLSelectElement>('project-picker').onchange=event=>{
   const picker=event.currentTarget as HTMLSelectElement;
@@ -781,6 +951,7 @@ $<HTMLFormElement>('project-form').onsubmit=event=>{
   if(!title) return;
   projectDialog.close();
   void run(async()=>{
+    if(!viewOpen)state=await app.inspect();
     if(renameProject) await send({type:'project.rename',payload:{title}});
     else {
       const id=crypto.randomUUID();
@@ -789,6 +960,13 @@ $<HTMLFormElement>('project-form').onsubmit=event=>{
     }
   });
 };
+async function ensureView(title:string) {
+  if(viewOpen)return;
+  state=await app.inspect();
+  const id=crypto.randomUUID();
+  await send({type:'project.create',payload:{id,title}});
+  await bindProject(id);
+}
 function importFiles(files:File[]) {
   if (files.length) void run(async()=>{for (const file of files) await importFile(file,file.name);},'Files imported.');
 }
@@ -852,7 +1030,7 @@ for(const [id,transform] of Object.entries({
   'flip-vertical':(layer:Layer)=>({...layer,flipY:!layer.flipY})
 })) $(id).onclick=()=>{
   const layer=activeLayer();
-  if(layer&&!layer.locked) void run(async()=>{await send({type:'layer.put',payload:transform(layer)});});
+  if(layer&&!layer.locked) void commitCanvasLayer(transform(layer),layer,projectId,id.startsWith('turn-'));
 };
 $('privacy-info').onclick=()=>$<HTMLDialogElement>('privacy-dialog').showModal();
 for(const trigger of document.querySelectorAll<HTMLButtonElement>('[popovertarget]')) {
@@ -886,7 +1064,7 @@ for(const trigger of document.querySelectorAll<HTMLButtonElement>('[popovertarge
 }
 document.addEventListener('keydown',event=>{
   const target=event.target as Element;
-  if(!state||event.defaultPrevented||event.isComposing||event.repeat||editor?.hasGesture()||
+  if(!state||!viewOpen||event.defaultPrevented||event.isComposing||event.repeat||editor?.hasGesture()||
     target.closest('input,textarea,select,[contenteditable="true"]')||
     document.querySelector('dialog[open],:popover-open')||!$('object-menu').hidden||$('workspace').hidden) return;
   const mod=event.ctrlKey||event.metaKey,key=event.key.toLowerCase();
@@ -897,18 +1075,29 @@ document.addEventListener('keydown',event=>{
   } else if(mod&&!event.altKey&&(key==='z'||key==='y')) {
     event.preventDefault();
     const redo=key==='y'||event.shiftKey;
-    if(redo?state.redo:state.undo) void run(async()=>{await send({type:redo?'history.redo':'history.undo',payload:{}});});
+    if(viewOpen&&(redo?state.redo:state.undo)) void run(async()=>{await send({type:redo?'history.redo':'history.undo',payload:{}});});
   }
 });
 $('drop').ondragover=event=>event.preventDefault();
 $('drop').ondrop=event=>{event.preventDefault();importFiles(Array.from(event.dataTransfer?.files??[]));};
-$('text').onclick=()=>void run(async()=>{
-  const layer={...shape(),kind:'text' as const,text:'Text',rect:{x:20,y:20,width:300,height:85},
-    fontSize:32,align:'left' as const,color:'#151925'};
-  await send({type:'layer.put',payload:layer});
-  selection={kind:'layer',id:layer.id};
-});
+$('text').onclick=async()=>{
+  let id:string|undefined;
+  if(await run(async()=>{
+    await ensureView('Untitled');
+    const {width,height}=state.project.canvas;
+    const fontSize=Math.max(1,Math.min(64,Math.min(width,height)/10));
+    const layer={...shape(),kind:'text' as const,text:'Text',rect:{x:width*.08,y:height*.08,
+      width:Math.min(width*.84,fontSize*14),height:Math.min(height*.84,fontSize*4)},
+      fontSize,align:'left' as const,color:'#151925'};
+    await send({type:'layer.put',payload:layer});
+    id=layer.id;selection={kind:'layer',id};
+  })) {
+    $('drop').scrollIntoView({block:'nearest'});
+    editor?.startText(state.project.layers.find(layer=>layer.id===id),true);
+  }
+};
 $('mask').onclick=()=>void run(async()=>{
+  await ensureView('Untitled');
   const {width,height}=state.project.canvas;
   const mask={id:crypto.randomUUID(),rect:{x:width/4,y:height/4,width:width/2,height:height/4},color:'#000000'};
   await send({type:'redaction.put',payload:mask});
@@ -926,7 +1115,7 @@ canvasForm.oninput=event=>{
   const width=Number(values.get('width')),height=Number(values.get('height'));
   const background=values.has('transparent')?null:String(values.get('background'));
   if(width===state.project.canvas.width&&height===state.project.canvas.height&&background===state.project.background) draftForms.delete(key);
-  else draftForms.set(key,{form:canvasForm,takeFont:()=>{},apply:async()=>{
+  else draftForms.set(key,{form:canvasForm,accept:()=>{},apply:async()=>{
     if(projectId!==compose||canonical(state.project.canvas)!==original) throw new Error('The canvas changed. Reopen its settings before retrying.');
     const data=new FormData(canvasForm),anchor=data.get('anchor');
     const factor=anchor==='center'?.5:anchor==='bottom-right'?1:0;
@@ -957,13 +1146,15 @@ $<HTMLInputElement>('restore').onchange=event=>{
   if (!file || !confirm('Open this backup as the current composition? You can undo this edit.')) return;
   void run(async()=>{
     if(file.size>Math.ceil(maxProjectBytes/3)*4+4_000_000) throw new Error('This backup exceeds the local safety budget.');
-    await send({type:'backup.restore',payload:JSON.parse(await file.text())});
+    const archive=JSON.parse(await file.text());
+    await ensureView('Restored composition');
+    await send({type:'backup.restore',payload:archive});
     selection=undefined;
   },'Backup restored.');
 };
 const dialog=$<HTMLDialogElement>('export-dialog');
 $('export').onclick=()=>{
-  if (!state || busy) return;
+  if (!state || busy || !viewOpen) return;
   const form=$<HTMLFormElement>('export-form');
   for (const key of ['width','height'] as const) (form.elements.namedItem(key) as HTMLInputElement).value=String(state.project.canvas[key]);
   const format=form.elements.namedItem('mime') as HTMLSelectElement;
@@ -1193,23 +1384,16 @@ void (async()=>{
     }
     await bindProject(requested??catalog.selected.id);
     await refreshProjects();
-    editor=canvasEditor(()=>({project:editableProject(),resources:state.resources,
+    editor=canvasEditor(()=>({project:editableProject(),projectId:viewOpen?projectId:null,resources:state.resources,
       selected:selection?.id,pixelTool,context:contextActions,isMask:id=>state.project.masks.some(mask=>mask.id===id),busy:()=>busy,resizeCanvas,notice:status,
       add:layer=>void run(async()=>{await send({type:'layer.put',payload:layer});selection={kind:'layer',id:layer.id};}),
-      viewport:next=>{viewport=next;$('pasteboard').hidden=!next;schedulePaint();},
-      select:id=>{if(editor?.textDraft()&&selection?.id!==id)return;selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},
-      commit:(layer,previous)=>run(async()=>{
-        const mask=state.project.masks.find(mask=>mask.id===previous.id);
-        if(mask) {
-          if(JSON.stringify(mask.rect)!==JSON.stringify(previous.rect)) throw new Error('The redaction changed. Try again.');
-          await send({type:'redaction.put',payload:{...mask,rect:layer.rect}});
-          return;
-        }
-        if (state.project.layers.find(item=>item.id===previous.id)!==previous) {
-          throw new Error('The selected layer changed. Try the action again.');
-        }
-        await send({type:'layer.put',payload:layer});
-      },previous.kind==='drawing'&&state.project.masks.some(mask=>mask.id===previous.id)?'Redaction coverage saved. Review it before sharing.':'Saved locally.'),draft:drawDraft}));
+      viewport:next=>{viewport=viewOpen?next:undefined;if(!viewport)$('pasteboard').hidden=true;schedulePaint();},
+      select:id=>{selection=id?{kind:state.project.masks.some(mask=>mask.id===id)?'mask':'layer',id}:undefined;drawControls();},
+      commit:commitCanvasLayer,draft:drawDraft,
+      textFamily:async layer=>layer.preset?loadPreset(layer.preset,layer.weight??400,Boolean(layer.italic)):
+        layer.font?'snipar-'+layer.font+', sans-serif':'sans-serif',
+      saveText:()=>{void saveProject().then(ok=>{if(ok){editor?.finishText(true);$('drop').focus({preventScroll:true});}});},
+      settleText:settleCanvasText}));
     drawControls();
     await preview();
     status('Workspace ready. Drop, paste or import an image.');

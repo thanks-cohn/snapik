@@ -1,0 +1,172 @@
+{
+  "events": [
+    {
+      "type": "focusin",
+      "target": "direct-text",
+      "focus": "direct-text",
+      "revision": "4"
+    },
+    {
+      "type": "keydown",
+      "target": "direct-text",
+      "focus": "direct-text",
+      "revision": "4",
+      "key": "Escape"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "4"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "5"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "5"
+    },
+    {
+      "type": "pointerup",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "5"
+    },
+    {
+      "type": "click",
+      "target": "artboard",
+      "focus": "drop",
+      "revision": "5"
+    },
+    {
+      "type": "pointerdown",
+      "target": "artboard",
+      "focus": "",
+      "revision": "7"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "7"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "7"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "7"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "7"
+    },
+    {
+      "type": "click",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "7"
+    },
+    {
+      "type": "focusin",
+      "target": "resize",
+      "focus": "",
+      "revision": "7"
+    },
+    {
+      "type": "keydown",
+      "target": "resize",
+      "focus": "",
+      "revision": "7",
+      "key": "Shift"
+    },
+    {
+      "type": "keydown",
+      "target": "resize",
+      "focus": "",
+      "revision": "7",
+      "key": "ArrowRight"
+    },
+    {
+      "type": "focusin",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "9"
+    },
+    {
+      "type": "pointerdown",
+      "target": "canvas",
+      "focus": "drop",
+      "revision": "9"
+    },
+    {
+      "type": "gotpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "9"
+    },
+    {
+      "type": "pointerup",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "9"
+    },
+    {
+      "type": "lostpointercapture",
+      "target": "drop",
+      "focus": "drop",
+      "revision": "9"
+    }
+  ],
+  "status": "Saved locally.",
+  "dimensions": "655 × 320 px",
+  "revision": 10,
+  "selected": "Image",
+  "activeTab": "Untitled",
+  "textEditor": false,
+  "textValue": "Text",
+  "focus": "drop",
+  "devicePixelRatio": 1.25
+}

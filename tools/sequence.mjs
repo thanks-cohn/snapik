@@ -8,6 +8,8 @@ import {fixture} from './scenario.mjs';
 const recipe=z.strictObject({version:z.literal(1),seed:z.int(),steps:z.array(z.strictObject({
   type:z.string().min(1),payload:z.unknown(),project:z.string().optional(),expect:z.string().default('ok'),
   revision:z.int().nonnegative().optional(),commandId:z.string().optional(),
+  accommodateCanvas:z.literal(true).optional(),
+  expectCanvas:z.strictObject({width:z.int().positive(),height:z.int().positive()}).optional(),
   effect:z.enum(['cancel','storage-abort','render-fail']).optional(),premium:z.boolean().optional()
 })).min(1).max(400)});
 export async function sequence(input) {
@@ -59,7 +61,8 @@ export async function sequence(input) {
         effect=step.effect;
         premium=step.premium??false;
         const request={apiVersion:1,expectedRevision:step.revision??before.revision,
-          commandId:step.commandId??'fixture-'+trace.length+'-'+random,type:step.type,payload:step.payload};
+          commandId:step.commandId??'fixture-'+trace.length+'-'+random,type:step.type,payload:step.payload,
+          ...(step.accommodateCanvas?{accommodateCanvas:true}:{})};
         if(step.expect!=='INVALID_REQUEST') command.parse(request);
         const signal=effect==='cancel'?AbortSignal.abort():undefined;
         const result=await local.dispatch(request,signal);
@@ -67,10 +70,14 @@ export async function sequence(input) {
         if(outcome!==step.expect) throw new Error(step.type+' expected '+step.expect+' but got '+outcome);
         const after=await local.inspect();
         if(!result.ok&&canonical(before)!==canonical(after)) throw new Error('Failed command mutated state: '+step.type);
+        if(step.expectCanvas&&canonical(after.project.canvas)!==canonical(step.expectCanvas)) {
+          throw new Error(step.type+' produced unexpected canvas bounds: '+canonical(after.project.canvas));
+        }
         const value=result.ok?JSON.parse(JSON.stringify(result.value,(key,value)=>key==='data'?undefined:
           value instanceof Uint8Array?{bytes:value.byteLength}:value)):undefined;
         trace.push({type:step.type,commandId:request.commandId,project:step.project,revision:after.revision,outcome,value,
-          stateDigest:await browserMedia.fingerprint(canonical(after)),effect:step.effect});
+          stateDigest:await browserMedia.fingerprint(canonical(after)),effect:step.effect,
+          ...(step.expectCanvas?{canvas:after.project.canvas}:{})});
       }
       return {version:1,seed:spec.seed,profile,fixtureDigests:{image,fonts},trace,
         receiptDigest:await browserMedia.fingerprint(canonical(await root.events()))};

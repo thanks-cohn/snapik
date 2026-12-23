@@ -128,3 +128,17 @@ dialog{max-height:calc(100dvh - 2rem);max-width:calc(100vw - 2rem);overflow:auto
   .image-tools{grid-template-columns:repeat(3,minmax(0,1fr))}#drop{height:48dvh}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* The raster and selection outline do not intercept stage input. Handles and the native editor do. */
+#selection-overlay{z-index:1}
+.editor-bounds{stroke:#32ffd3;stroke-width:2.5px;filter:drop-shadow(0 0 1.5px #00251f)}
+.editor-text-active{stroke:#fff36d;filter:drop-shadow(0 0 1.5px #241e00)}
+.editor-handle{fill:#32ffd3;stroke:#00251f;cursor:grab}
+.editor-handle:focus-visible{stroke:white;stroke-width:3px;outline:none;filter:drop-shadow(0 0 2px #00251f)}
+.editor-canvas-handle{fill:#6ff4ff}
+#direct-text{position:absolute;z-index:2;margin:0;padding:0;border:0;border-radius:0;resize:none;
+  min-width:0;min-height:0;white-space:pre;overflow:auto;outline:1px solid #fff36d;outline-offset:1px;
+  background:color-mix(in srgb,var(--surface) 93%,transparent);user-select:text;touch-action:auto}
+#workspace[data-no-composition] #drop{cursor:default}
+#workspace[data-no-composition] .image-tools{display:none}
+#direct-text::selection{background:#5336ae;color:white}

@@ -46,7 +46,6 @@
   <div id="project-tabs" role="tablist" aria-label="Open compositions"></div>
   <span id="save-state" aria-live="polite">Opening…</span>
 </div>
-<p id="closed-view" hidden>This composition is closed. Reopen it from File or start a new composition.</p>
 <main id="workspace" role="tabpanel" aria-label="Image editing workspace">
   <aside class="panel tools-pane" aria-label="Tools and layers">
     <h2>Image tools</h2>
@@ -93,7 +92,8 @@
       <canvas id="pasteboard" aria-hidden="true"></canvas>
       <div id="artboard"><img id="preview" alt="Current project preview" draggable="false">
         <canvas id="draft-preview" hidden aria-hidden="true"></canvas>
-        <svg id="selection-overlay" aria-hidden="true"></svg>
+        <svg id="selection-overlay" preserveAspectRatio="none" role="group" aria-label="Artwork and canvas handles"></svg>
+        <textarea id="direct-text" aria-label="Edit canvas text" maxlength="4000" wrap="off" hidden></textarea>
     <div id="empty-workspace" hidden class="empty-workspace">
       <strong>Start with an image</strong>
       <p>Choose Import Image, paste or drop an image, or capture your screen.</p>
@@ -103,7 +103,7 @@
     </div>
 
     <output id="canvas-size-live" aria-live="polite"></output>
-    <small id="canvas-help">Drag artwork or handles. Double-click text to edit. Hold Space to pan.</small>
+    <small id="canvas-help">Drag artwork or handles. Double-click text to edit. Tab to a handle and use arrow keys. Hold Space to pan.</small>
   </section>
   <aside class="panel properties-pane" aria-label="Properties">
     <h2>Selection</h2><div id="properties">Select artwork to edit its properties.</div>
@@ -145,12 +145,6 @@
     <p>Chrome must be running. The shortcut opens Chrome’s consent picker for a screen or window.</p>
     <button id="shortcut-remap" type="button">Open Chrome shortcuts</button>
     <button>Close</button>
-  </form>
-</dialog>
-<dialog id="direct-text" aria-labelledby="direct-text-title">
-  <form><h2 id="direct-text-title">Edit canvas text</h2>
-    <label>Text<textarea rows="6" maxlength="4000"></textarea></label>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Apply text</button></div>
   </form>
 </dialog>
 <dialog id="project-dialog" aria-labelledby="project-dialog-title">

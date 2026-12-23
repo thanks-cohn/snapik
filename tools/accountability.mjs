@@ -18,17 +18,17 @@ const authored={
     drawing:['editor-tool','draw-color','draw-width','fill-tolerance','draw-fill','selection-crop','text','mask'],
     view:['zoom-in','zoom-out','zoom-reset','zoom-actual','fit-all','pan-mode','view-trigger','show-outside','drop'],
     export:['export','copy-image','close-export','resolution','compare-source'],
-    typography:['custom-font-files'],
+    typography:['custom-font-files','direct-text'],
     quality:['quality-tools','quality-compare','quality-optimize','quality-batch','quality-save','quality-apply','quality-cancel','quality-close']
   },
   dynamic:{
     'selection properties':'layer.put, redaction.put, layer.remove, redaction.remove',
     'object menu and stack arrows':'layer.reorder, layer.move, layer.placeBefore, layer.put, layer.remove, redaction.remove',
     'layer list, transform handles and tools':'view selection or layer.put, redaction.put, canvas.bounds, resource.import',
-    'composition strip':'scoped local view, project.create, project.rename; close only hides a view',
+    'composition strip':'scoped local view or empty workspace, project.create, project.rename; close only hides a view',
     'local images and incoming items':'resource.original, image.inspect, image.analyze, inbox.clear, layer.placeImage',
     'custom font library':'font.importBatch, font.remove, resource.import, resource.deliver',
-    'direct text popup':'private draft, layer.put on successful save',
+    'inline artwork text and typography':'native input/selection/IME, shared live paint, layer.put for text groups and typography patches',
     'canvas, filter and export forms':'canvas.bounds, layer.put, export.render',
     'Local QA grants, fixture form and downloads':'development policy and vetted command examples, absent from Standard',
     'global shortcut helper':'Chrome window, desktop picker, one video frame, resource.import and project.create'
@@ -83,6 +83,12 @@ const report={
     conformance:{positive:successes.size,negative:negatives.size,total:names.length,observedErrors:errors},
     dynamicGroups:Object.keys(authored.dynamic).length,effectBoundaries:Object.keys(authored.boundaries).length},
   forms,
+  canvasQualification:{
+    evidence:'tests/canvas-transform.test.mjs and docs/implementation/CANVAS_INTERACTION_ROOT_CAUSE.md',
+    commands:['layer.put','canvas.bounds','project.create','layer.placeImage','history.undo','history.redo','export.render'],
+    boundaries:['captured primary pointer to scoped command','native textarea to controlled preview','view-only close to durable reopen'],
+    installed:'BLOCKED in the managed Cloud browser'
+  },
   ...authored,
   gaps:['Static mapping is not a claim of exhaustive interactive-path coverage.',
     'Schema rejection counts as a negative outcome. Full operation-specific error combinations and all lifecycle fault schedules are deferred.',
